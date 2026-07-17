@@ -20,12 +20,12 @@ struct FloorPlaneInfo: Equatable, Identifiable {
     }
 }
 
-/// UI-facing state published by `FloorDetectionService`.
-struct FloorDetectionState: Equatable {
+/// UI-facing state published by `PlaneDetectionService`.
+struct PlaneDetectionState: Equatable {
     var statusText: String = "Move phone slowly to scan floors and walls…"
     var floorDetected: Bool = false
     var floorHeight: Float?
     var selectedFloor: FloorPlaneInfo?
 
-    static let scanning = FloorDetectionState()
+    static let scanning = PlaneDetectionState()
 }

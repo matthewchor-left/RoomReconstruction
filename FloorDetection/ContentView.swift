@@ -10,8 +10,8 @@ struct ContentView: View {
 
     @State private var arServiceContainer = ARServiceContainer()
 
-    private var floorState: FloorDetectionState {
-        arServiceContainer.floorDetection.state
+    private var planeState: PlaneDetectionState {
+        arServiceContainer.planeDetection.state
     }
 
     private var featurePointCloud: FeaturePointCloudService {
@@ -27,12 +27,13 @@ struct ContentView: View {
 
             VStack(alignment: .leading, spacing: 12) {
                 statusCard
+                planeColorLegend
                 featurePointControls(
                     showFramePoints: $pointCloudService.showFrameFeaturePoints,
                     showWorldMapPoints: $pointCloudService.showWorldMapFeaturePoints
                 )
 
-                if !floorState.floorDetected {
+                if !planeState.floorDetected {
                     instructionCard
                 }
             }
@@ -45,20 +46,20 @@ struct ContentView: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
                 Circle()
-                    .fill(floorState.floorDetected ? Color.green : Color.orange)
+                    .fill(planeState.floorDetected ? Color.green : Color.orange)
                     .frame(width: 10, height: 10)
 
-                Text(floorState.floorDetected ? "Floor detected" : "Scanning…")
+                Text(planeState.floorDetected ? "Floor detected" : "Scanning…")
                     .font(.headline)
             }
 
-            Text(floorState.statusText)
+            Text(planeState.statusText)
                 .font(.subheadline)
                 .foregroundStyle(.primary)
                 .fixedSize(horizontal: false, vertical: true)
 
-            if let floorHeight = floorState.floorHeight {
-                Text(String(format: "Floor height: %.2f m", floorHeight))
+            if let floorHeight = planeState.floorHeight {
+                Text(String(format: "Plane height: %.2f m", floorHeight))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -67,6 +68,35 @@ struct ContentView: View {
         .padding(16)
         .background(.ultraThinMaterial)
         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+
+    private var planeColorLegend: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Plane colors")
+                .font(.subheadline.weight(.semibold))
+
+            legendRow(color: .green, label: "Selected floor")
+            legendRow(color: .orange, label: "Table")
+            legendRow(color: .purple, label: "Wall")
+            legendRow(color: .cyan, label: "Ceiling")
+            legendRow(color: .gray, label: "Unclassified horizontal")
+            legendRow(color: .indigo, label: "Unclassified vertical")
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(14)
+        .background(.ultraThinMaterial)
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+    }
+
+    private func legendRow(color: Color, label: String) -> some View {
+        HStack(spacing: 8) {
+            Circle()
+                .fill(color.opacity(0.8))
+                .frame(width: 10, height: 10)
+            Text(label)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
     }
 
     private func featurePointControls(
@@ -90,7 +120,7 @@ struct ContentView: View {
             Toggle(isOn: showWorldMapPoints) {
                 VStack(alignment: .leading, spacing: 2) {
                     Label("World map points (white)", systemImage: "circle.fill")
-                        .foregroundStyle(.white)
+                        .foregroundStyle(.secondary)
                     Text("\(featurePointCloud.worldMapPointCount) points from ARWorldMap.rawFeaturePoints")
                         .font(.caption)
                         .foregroundStyle(.secondary)

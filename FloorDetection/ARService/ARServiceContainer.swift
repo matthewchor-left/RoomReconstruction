@@ -10,7 +10,7 @@ import RealityKit
 @Observable
 final class ARServiceContainer {
 
-    let floorDetection = FloorDetectionService()
+    let planeDetection = PlaneDetectionService()
     let featurePointCloud = FeaturePointCloudService()
 
     private let sessionService = ARSessionService()
@@ -20,11 +20,11 @@ final class ARServiceContainer {
         sessionService.attach(to: arView)
         guard let session = sessionService.session else { return }
 
-        floorDetection.bind(arView: arView)
+        planeDetection.bind(arView: arView)
         featurePointCloud.bind(arView: arView, session: session)
 
         delegateMultiplexer.setHandlers([
-            floorDetection,
+            planeDetection,
             featurePointCloud
         ])
 
@@ -36,8 +36,9 @@ final class ARServiceContainer {
     }
 
     func stop() {
-        floorDetection.unbind()
+        planeDetection.unbind()
         featurePointCloud.unbind()
+        delegateMultiplexer.setHandlers([])
         sessionService.pause()
         sessionService.detach()
     }

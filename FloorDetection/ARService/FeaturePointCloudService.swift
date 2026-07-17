@@ -15,15 +15,19 @@ import UIKit
 @Observable
 final class FeaturePointCloudService: NSObject {
 
-    var showFrameFeaturePoints = true
-    var showWorldMapFeaturePoints = true
+    var showFrameFeaturePoints = true {
+        didSet { refreshVisibility() }
+    }
+
+    var showWorldMapFeaturePoints = true {
+        didSet { refreshVisibility() }
+    }
 
     private(set) var framePointCount = 0
     private(set) var worldMapPointCount = 0
     private(set) var worldMappingStatus: ARFrame.WorldMappingStatus = .notAvailable
 
     private weak var arView: ARView?
-    private weak var session: ARSession?
 
     private var framePointsAnchor: AnchorEntity?
     private var framePointsModel: ModelEntity?
@@ -31,13 +35,15 @@ final class FeaturePointCloudService: NSObject {
     private var worldMapPointsModel: ModelEntity?
 
     private var lastWorldMapFetchTime: TimeInterval = 0
+    private var lastFramePointPositions: [SIMD3<Float>] = []
+    private var lastWorldMapPointPositions: [SIMD3<Float>] = []
+    private var isFetchingWorldMap = false
     private let worldMapFetchInterval: TimeInterval = 2.0
 
     // MARK: - Lifecycle
 
     func bind(arView: ARView, session: ARSession) {
         self.arView = arView
-        self.session = session
         installSceneNodes(in: arView)
     }
 
@@ -47,8 +53,10 @@ final class FeaturePointCloudService: NSObject {
         worldMapPointCount = 0
         worldMappingStatus = .notAvailable
         lastWorldMapFetchTime = 0
+        lastFramePointPositions = []
+        lastWorldMapPointPositions = []
+        isFetchingWorldMap = false
         arView = nil
-        session = nil
     }
 
     // MARK: - Scene setup
@@ -69,8 +77,7 @@ final class FeaturePointCloudService: NSObject {
         worldMapPointsAnchor = worldMapAnchor
         worldMapPointsModel = worldMapModel
 
-        frameModel.isEnabled = showFrameFeaturePoints
-        worldMapModel.isEnabled = showWorldMapFeaturePoints
+        refreshVisibility()
     }
 
     private func removeSceneNodes() {
@@ -106,7 +113,15 @@ final class FeaturePointCloudService: NSObject {
 
     // MARK: - Updates
 
+    func refreshVisibility() {
+        MainThread.perform {
+            self.framePointsModel?.isEnabled = self.showFrameFeaturePoints && !self.lastFramePointPositions.isEmpty
+            self.worldMapPointsModel?.isEnabled = self.showWorldMapFeaturePoints && !self.lastWorldMapPointPositions.isEmpty
+        }
+    }
+
     private func updateFrameFeaturePoints(positions: [SIMD3<Float>]) {
+        lastFramePointPositions = positions
         framePointsModel?.isEnabled = showFrameFeaturePoints
 
         guard showFrameFeaturePoints, let framePointsModel else {
@@ -126,23 +141,24 @@ final class FeaturePointCloudService: NSObject {
     }
 
     private func fetchWorldMapFeaturePoints(session: ARSession) {
+        guard !isFetchingWorldMap else { return }
+        isFetchingWorldMap = true
+
         session.getCurrentWorldMap { [weak self] worldMap, error in
             guard let self else { return }
 
-            let pointCloud = worldMap?.rawFeaturePoints
-            let positions = pointCloud?.points ?? []
+            let positions = worldMap?.rawFeaturePoints.points ?? []
 
-            self.performOnMain {
-                guard error == nil, worldMap != nil else {
-                    return
-                }
-
+            MainThread.perform {
+                self.isFetchingWorldMap = false
+                guard error == nil, worldMap != nil else { return }
                 self.updateWorldMapFeaturePoints(positions: positions)
             }
         }
     }
 
     private func updateWorldMapFeaturePoints(positions: [SIMD3<Float>]) {
+        lastWorldMapPointPositions = positions
         worldMapPointsModel?.isEnabled = showWorldMapFeaturePoints
 
         guard showWorldMapFeaturePoints, let worldMapPointsModel else {
@@ -175,14 +191,6 @@ final class FeaturePointCloudService: NSObject {
         lastWorldMapFetchTime = timestamp
         fetchWorldMapFeaturePoints(session: session)
     }
-
-    private func performOnMain(_ block: @escaping () -> Void) {
-        if Thread.isMainThread {
-            block()
-        } else {
-            DispatchQueue.main.async(execute: block)
-        }
-    }
 }
 
 // MARK: - ARSessionDelegate
@@ -190,12 +198,11 @@ final class FeaturePointCloudService: NSObject {
 extension FeaturePointCloudService: ARSessionDelegate {
 
     func session(_ session: ARSession, didUpdate frame: ARFrame) {
-        // Copy frame data before async — ARFrame is only valid during this callback.
         let mappingStatus = frame.worldMappingStatus
         let timestamp = frame.timestamp
         let featurePointPositions = frame.rawFeaturePoints?.points ?? []
 
-        performOnMain {
+        MainThread.perform {
             self.worldMappingStatus = mappingStatus
             self.updateFrameFeaturePoints(positions: featurePointPositions)
             self.maybeFetchWorldMapFeaturePoints(
