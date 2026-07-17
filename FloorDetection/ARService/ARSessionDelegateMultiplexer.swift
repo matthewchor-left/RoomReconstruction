@@ -1,0 +1,48 @@
+//
+//  ARSessionDelegateMultiplexer.swift
+//  FloorDetection
+//
+
+import ARKit
+
+/// Forwards `ARSessionDelegate` callbacks to multiple feature services.
+final class ARSessionDelegateMultiplexer: NSObject, ARSessionDelegate {
+
+    private var handlers: [ARSessionDelegate] = []
+
+    func setHandlers(_ handlers: [ARSessionDelegate]) {
+        self.handlers = handlers
+    }
+
+    func session(_ session: ARSession, didAdd anchors: [ARAnchor]) {
+        handlers.forEach { $0.session?(session, didAdd: anchors) }
+    }
+
+    func session(_ session: ARSession, didUpdate anchors: [ARAnchor]) {
+        handlers.forEach { $0.session?(session, didUpdate: anchors) }
+    }
+
+    func session(_ session: ARSession, didRemove anchors: [ARAnchor]) {
+        handlers.forEach { $0.session?(session, didRemove: anchors) }
+    }
+
+    func session(_ session: ARSession, didUpdate frame: ARFrame) {
+        handlers.forEach { $0.session?(session, didUpdate: frame) }
+    }
+
+    func session(_ session: ARSession, didFailWithError error: Error) {
+        handlers.forEach { $0.session?(session, didFailWithError: error) }
+    }
+
+    func sessionWasInterrupted(_ session: ARSession) {
+        handlers.forEach { $0.sessionWasInterrupted?(session) }
+    }
+
+    func sessionInterruptionEnded(_ session: ARSession) {
+        handlers.forEach { $0.sessionInterruptionEnded?(session) }
+    }
+
+    func session(_ session: ARSession, cameraDidChangeTrackingState camera: ARCamera) {
+        handlers.forEach { $0.session?(session, cameraDidChangeTrackingState: camera) }
+    }
+}
