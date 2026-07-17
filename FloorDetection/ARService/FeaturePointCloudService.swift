@@ -106,17 +106,14 @@ final class FeaturePointCloudService: NSObject {
 
     // MARK: - Updates
 
-    private func updateFrameFeaturePoints(from frame: ARFrame) {
+    private func updateFrameFeaturePoints(positions: [SIMD3<Float>]) {
         framePointsModel?.isEnabled = showFrameFeaturePoints
 
-        guard showFrameFeaturePoints,
-              let pointCloud = frame.rawFeaturePoints,
-              let framePointsModel else {
+        guard showFrameFeaturePoints, let framePointsModel else {
             framePointCount = 0
             return
         }
 
-        let positions = pointCloud.points
         framePointCount = positions.count
 
         guard let mesh = PointCloudMeshFactory.mesh(from: positions) else {
@@ -132,26 +129,27 @@ final class FeaturePointCloudService: NSObject {
         session.getCurrentWorldMap { [weak self] worldMap, error in
             guard let self else { return }
 
-            DispatchQueue.main.async {
-                guard error == nil, let worldMap else {
+            let pointCloud = worldMap?.rawFeaturePoints
+            let positions = pointCloud?.points ?? []
+
+            self.performOnMain {
+                guard error == nil, worldMap != nil else {
                     return
                 }
 
-                self.updateWorldMapFeaturePoints(worldMap.rawFeaturePoints)
+                self.updateWorldMapFeaturePoints(positions: positions)
             }
         }
     }
 
-    private func updateWorldMapFeaturePoints(_ pointCloud: ARPointCloud) {
+    private func updateWorldMapFeaturePoints(positions: [SIMD3<Float>]) {
         worldMapPointsModel?.isEnabled = showWorldMapFeaturePoints
 
-        guard showWorldMapFeaturePoints,
-              let worldMapPointsModel else {
+        guard showWorldMapFeaturePoints, let worldMapPointsModel else {
             worldMapPointCount = 0
             return
         }
 
-        let positions = pointCloud.points
         worldMapPointCount = positions.count
 
         guard let mesh = PointCloudMeshFactory.mesh(from: positions) else {
@@ -163,17 +161,27 @@ final class FeaturePointCloudService: NSObject {
         worldMapPointsModel.isEnabled = !positions.isEmpty
     }
 
-    private func maybeFetchWorldMapFeaturePoints(for frame: ARFrame, session: ARSession) {
+    private func maybeFetchWorldMapFeaturePoints(
+        mappingStatus: ARFrame.WorldMappingStatus,
+        timestamp: TimeInterval,
+        session: ARSession
+    ) {
         guard showWorldMapFeaturePoints else { return }
-
-        let mappingStatus = frame.worldMappingStatus
         guard mappingStatus == .extending || mappingStatus == .mapped else { return }
 
-        let elapsed = frame.timestamp - lastWorldMapFetchTime
+        let elapsed = timestamp - lastWorldMapFetchTime
         guard elapsed >= worldMapFetchInterval else { return }
 
-        lastWorldMapFetchTime = frame.timestamp
+        lastWorldMapFetchTime = timestamp
         fetchWorldMapFeaturePoints(session: session)
+    }
+
+    private func performOnMain(_ block: @escaping () -> Void) {
+        if Thread.isMainThread {
+            block()
+        } else {
+            DispatchQueue.main.async(execute: block)
+        }
     }
 }
 
@@ -182,8 +190,19 @@ final class FeaturePointCloudService: NSObject {
 extension FeaturePointCloudService: ARSessionDelegate {
 
     func session(_ session: ARSession, didUpdate frame: ARFrame) {
-        worldMappingStatus = frame.worldMappingStatus
-        updateFrameFeaturePoints(from: frame)
-        maybeFetchWorldMapFeaturePoints(for: frame, session: session)
+        // Copy frame data before async — ARFrame is only valid during this callback.
+        let mappingStatus = frame.worldMappingStatus
+        let timestamp = frame.timestamp
+        let featurePointPositions = frame.rawFeaturePoints?.points ?? []
+
+        performOnMain {
+            self.worldMappingStatus = mappingStatus
+            self.updateFrameFeaturePoints(positions: featurePointPositions)
+            self.maybeFetchWorldMapFeaturePoints(
+                mappingStatus: mappingStatus,
+                timestamp: timestamp,
+                session: session
+            )
+        }
     }
 }

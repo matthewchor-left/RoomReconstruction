@@ -260,6 +260,14 @@ final class FloorDetectionService: NSObject {
 
         return "Scanning… \(summary)"
     }
+
+    private func performOnMain(_ block: @escaping () -> Void) {
+        if Thread.isMainThread {
+            block()
+        } else {
+            DispatchQueue.main.async(execute: block)
+        }
+    }
 }
 
 // MARK: - ARSessionDelegate
@@ -267,38 +275,51 @@ final class FloorDetectionService: NSObject {
 extension FloorDetectionService: ARSessionDelegate {
 
     func session(_ session: ARSession, didAdd anchors: [ARAnchor]) {
-        for anchor in anchors {
-            guard let planeAnchor = anchor as? ARPlaneAnchor else { continue }
-            planeAnchors[planeAnchor.identifier] = planeAnchor
+        let planes = anchors.compactMap { $0 as? ARPlaneAnchor }
+        guard !planes.isEmpty else { return }
+
+        performOnMain {
+            for planeAnchor in planes {
+                self.planeAnchors[planeAnchor.identifier] = planeAnchor
+            }
+            self.refreshVisualization()
         }
-        refreshVisualization()
     }
 
     func session(_ session: ARSession, didUpdate anchors: [ARAnchor]) {
-        for anchor in anchors {
-            guard let planeAnchor = anchor as? ARPlaneAnchor else { continue }
-            planeAnchors[planeAnchor.identifier] = planeAnchor
+        let planes = anchors.compactMap { $0 as? ARPlaneAnchor }
+        guard !planes.isEmpty else { return }
+
+        performOnMain {
+            for planeAnchor in planes {
+                self.planeAnchors[planeAnchor.identifier] = planeAnchor
+            }
+            self.refreshVisualization()
         }
-        refreshVisualization()
     }
 
     func session(_ session: ARSession, didRemove anchors: [ARAnchor]) {
-        for anchor in anchors {
-            planeAnchors.removeValue(forKey: anchor.identifier)
+        let removedIDs = anchors.map(\.identifier)
+        guard !removedIDs.isEmpty else { return }
 
-            if let entity = planeEntities.removeValue(forKey: anchor.identifier) {
-                arView?.scene.removeAnchor(entity)
-            }
+        performOnMain {
+            for id in removedIDs {
+                self.planeAnchors.removeValue(forKey: id)
 
-            if selectedFloorID == anchor.identifier {
-                selectedFloorID = nil
+                if let entity = self.planeEntities.removeValue(forKey: id) {
+                    self.arView?.scene.removeAnchor(entity)
+                }
+
+                if self.selectedFloorID == id {
+                    self.selectedFloorID = nil
+                }
             }
+            self.refreshVisualization()
         }
-        refreshVisualization()
     }
 
     func session(_ session: ARSession, didFailWithError error: Error) {
-        DispatchQueue.main.async {
+        performOnMain {
             self.state = FloorDetectionState(
                 statusText: "AR session failed: \(error.localizedDescription)",
                 floorDetected: false,
@@ -309,13 +330,13 @@ extension FloorDetectionService: ARSessionDelegate {
     }
 
     func sessionWasInterrupted(_ session: ARSession) {
-        DispatchQueue.main.async {
+        performOnMain {
             self.state.statusText = "AR session interrupted"
         }
     }
 
     func sessionInterruptionEnded(_ session: ARSession) {
-        DispatchQueue.main.async {
+        performOnMain {
             self.state.statusText = "Move phone slowly to scan floors and walls…"
         }
     }
