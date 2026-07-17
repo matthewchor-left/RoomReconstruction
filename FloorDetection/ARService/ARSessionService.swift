@@ -57,7 +57,8 @@ final class ARSessionService {
     /// Configuration for horizontal plane detection (floors, tables).
     func makePlaneDetectionConfiguration(
         detectHorizontal: Bool = true,
-        detectVertical: Bool = false
+        detectVertical: Bool = false,
+        detectionImages: Set<ARReferenceImage> = []
     ) -> ARWorldTrackingConfiguration {
         let configuration = makeWorldTrackingConfiguration()
 
@@ -66,6 +67,12 @@ final class ARSessionService {
         if detectVertical { planeDetection.insert(.vertical) }
 
         configuration.planeDetection = planeDetection
+
+        if !detectionImages.isEmpty {
+            configuration.detectionImages = detectionImages
+            configuration.maximumNumberOfTrackedImages = detectionImages.count
+        }
+
         return configuration
     }
 }

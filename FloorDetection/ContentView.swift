@@ -9,6 +9,7 @@ import SwiftUI
 struct ContentView: View {
 
     @State private var arServiceContainer = ARServiceContainer()
+    @State private var isUIVisible = true
 
     private var planeState: PlaneDetectionState {
         arServiceContainer.planeDetection.state
@@ -18,28 +19,96 @@ struct ContentView: View {
         arServiceContainer.featurePointCloud
     }
 
+    private var imageState: ImageDetectionState {
+        arServiceContainer.imageDetection.state
+    }
+
     var body: some View {
         @Bindable var pointCloudService = arServiceContainer.featurePointCloud
 
-        ZStack(alignment: .top) {
+        ZStack {
             ARViewContainer(arServiceContainer: arServiceContainer)
                 .ignoresSafeArea()
 
-            VStack(alignment: .leading, spacing: 12) {
-                statusCard
-                planeColorLegend
-                featurePointControls(
-                    showFramePoints: $pointCloudService.showFrameFeaturePoints,
-                    showWorldMapPoints: $pointCloudService.showWorldMapFeaturePoints
-                )
+            if isUIVisible {
+                VStack(alignment: .leading, spacing: 12) {
+                    imageDetectionCard
+                    statusCard
+                    planeColorLegend
+                    featurePointControls(
+                        showFramePoints: $pointCloudService.showFrameFeaturePoints,
+                        showWorldMapPoints: $pointCloudService.showWorldMapFeaturePoints
+                    )
 
-                if !planeState.floorDetected {
-                    instructionCard
+                    if !planeState.floorDetected {
+                        instructionCard
+                    }
                 }
+                .padding(.horizontal, 16)
+                .padding(.top, 56)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                .transition(.opacity)
             }
-            .padding(.horizontal, 16)
-            .padding(.top, 56)
+
+            uiVisibilityButton
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+                .padding(24)
         }
+        .animation(.easeInOut(duration: 0.2), value: isUIVisible)
+    }
+
+    private var uiVisibilityButton: some View {
+        Button {
+            isUIVisible.toggle()
+        } label: {
+            Image(systemName: isUIVisible ? "eye.slash.fill" : "eye.fill")
+                .font(.title3.weight(.semibold))
+                .foregroundStyle(.primary)
+                .frame(width: 44, height: 44)
+                .background(.ultraThinMaterial)
+                .clipShape(Circle())
+        }
+        .accessibilityLabel(isUIVisible ? "Hide UI" : "Show UI")
+    }
+
+    private var imageDetectionCard: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                Circle()
+                    .fill(imageState.isDetected ? Color.pink : Color.gray)
+                    .frame(width: 10, height: 10)
+
+                Text(imageState.isDetected ? "Playground marker" : "Image detection")
+                    .font(.headline)
+            }
+
+            Text(imageState.statusText)
+                .font(.subheadline)
+                .foregroundStyle(.primary)
+                .fixedSize(horizontal: false, vertical: true)
+
+            if imageState.isReferenceImageLoaded {
+                Text("Print or display playground.png at 7.1 cm width for best results")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            if let detectedImage = imageState.detectedImage {
+                Text(String(
+                    format: "%@  %.0f × %.0f cm  tracked: %@",
+                    detectedImage.name,
+                    detectedImage.width * 100,
+                    detectedImage.height * 100,
+                    detectedImage.isTracked ? "yes" : "no"
+                ))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(16)
+        .background(.ultraThinMaterial)
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 
     private var statusCard: some View {
@@ -72,15 +141,19 @@ struct ContentView: View {
 
     private var planeColorLegend: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Plane colors")
+            Text("Colors")
                 .font(.subheadline.weight(.semibold))
 
-            legendRow(color: .green, label: "Selected floor")
-            legendRow(color: .orange, label: "Table")
-            legendRow(color: .purple, label: "Wall")
-            legendRow(color: .cyan, label: "Ceiling")
-            legendRow(color: .gray, label: "Unclassified horizontal")
-            legendRow(color: .indigo, label: "Unclassified vertical")
+            legendRow(color: .pink, label: "Playground marker overlay")
+            legendRow(color: .yellow, label: "Playground marker border")
+
+            Text("Plane colors")
+                .font(.subheadline.weight(.semibold))
+                .padding(.top, 4)
+
+            ForEach(PlaneVisualizationStyle.legendItems, id: \.label) { item in
+                legendRow(color: Color(uiColor: item.color), label: item.label)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(14)
@@ -91,7 +164,7 @@ struct ContentView: View {
     private func legendRow(color: Color, label: String) -> some View {
         HStack(spacing: 8) {
             Circle()
-                .fill(color.opacity(0.8))
+                .fill(color)
                 .frame(width: 10, height: 10)
             Text(label)
                 .font(.caption)
@@ -143,10 +216,10 @@ struct ContentView: View {
             Text("How to scan")
                 .font(.subheadline.weight(.semibold))
 
-            Text("1. Point the camera at floors and walls")
-            Text("2. Move the phone slowly to scan horizontal and vertical surfaces")
-            Text("3. Keep the room well lit")
-            Text("4. Walk around to build the white world-map point cloud")
+            Text("1. Print or display playground.png and point the camera at it")
+            Text("2. Point the camera at floors and walls")
+            Text("3. Move the phone slowly to scan horizontal and vertical surfaces")
+            Text("4. Keep the room well lit")
         }
         .font(.caption)
         .foregroundStyle(.secondary)

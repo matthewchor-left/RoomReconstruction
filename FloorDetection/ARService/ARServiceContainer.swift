@@ -12,6 +12,7 @@ final class ARServiceContainer {
 
     let planeDetection = PlaneDetectionService()
     let featurePointCloud = FeaturePointCloudService()
+    let imageDetection = ImageDetectionService()
 
     private let sessionService = ARSessionService()
     private let delegateMultiplexer = ARSessionDelegateMultiplexer()
@@ -22,15 +23,18 @@ final class ARServiceContainer {
 
         planeDetection.bind(arView: arView)
         featurePointCloud.bind(arView: arView, session: session)
+        imageDetection.bind(arView: arView)
 
         delegateMultiplexer.setHandlers([
             planeDetection,
-            featurePointCloud
+            featurePointCloud,
+            imageDetection
         ])
 
         let configuration = sessionService.makePlaneDetectionConfiguration(
             detectHorizontal: true,
-            detectVertical: true
+            detectVertical: true,
+            detectionImages: ImageDetectionService.referenceImages()
         )
         sessionService.run(configuration, delegate: delegateMultiplexer)
     }
@@ -38,6 +42,7 @@ final class ARServiceContainer {
     func stop() {
         planeDetection.unbind()
         featurePointCloud.unbind()
+        imageDetection.unbind()
         delegateMultiplexer.setHandlers([])
         sessionService.pause()
         sessionService.detach()

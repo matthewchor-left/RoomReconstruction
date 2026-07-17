@@ -91,4 +91,18 @@ enum PlaneVisualizationStyle {
         @unknown default: return "Plane"
         }
     }
+
+    /// Legend entries for the UI, kept in sync with plane colors.
+    static let legendItems: [(color: UIColor, label: String)] = [
+        (UIColor.systemGreen.withAlphaComponent(selectedAlpha), "Selected floor"),
+        (UIColor.systemGreen.withAlphaComponent(classifiedAlpha), "Floor"),
+        (UIColor.systemOrange.withAlphaComponent(classifiedAlpha), "Table"),
+        (UIColor.systemPurple.withAlphaComponent(classifiedAlpha), "Wall"),
+        (UIColor.systemCyan.withAlphaComponent(classifiedAlpha), "Ceiling"),
+        (UIColor.systemBrown.withAlphaComponent(classifiedAlpha), "Door"),
+        (UIColor.systemTeal.withAlphaComponent(classifiedAlpha), "Window"),
+        (UIColor.systemYellow.withAlphaComponent(classifiedAlpha), "Seat"),
+        (UIColor.systemGray.withAlphaComponent(fallbackAlpha), "Unclassified horizontal"),
+        (UIColor.systemIndigo.withAlphaComponent(fallbackAlpha), "Unclassified vertical"),
+    ]
 }

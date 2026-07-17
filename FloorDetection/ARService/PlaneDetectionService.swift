@@ -72,6 +72,8 @@ final class PlaneDetectionService: NSObject {
     private func handlePlaneAnchorRemovals(_ removedIDs: [UUID]) {
         guard let arView else { return }
 
+        let previousSelectedFloorID = selectedFloorID
+
         for id in removedIDs {
             planeAnchors.removeValue(forKey: id)
 
@@ -84,9 +86,18 @@ final class PlaneDetectionService: NSObject {
             }
         }
 
-        selectedFloorID = selectFloorAnchorID(
+        let newSelectedFloorID = selectFloorAnchorID(
             from: planeAnchors.values.filter { $0.alignment == .horizontal }
         )
+        selectedFloorID = newSelectedFloorID
+
+        refreshSelectionAppearance(
+            previousSelectedFloorID: previousSelectedFloorID,
+            newSelectedFloorID: newSelectedFloorID,
+            excluding: Set(removedIDs),
+            in: arView
+        )
+
         updateDetectionState()
     }
 
@@ -215,14 +226,15 @@ final class PlaneDetectionService: NSObject {
         color: UIColor,
         in arView: ARView
     ) {
-        guard let mesh = PlaneMeshFactory.mesh(from: planeAnchor) else { return }
+        guard let meshResult = PlaneMeshFactory.meshResult(from: planeAnchor) else { return }
 
         var material = SimpleMaterial()
         material.color = .init(tint: color)
         material.roughness = 1.0
         material.metallic = 0.0
 
-        let usesGeometry = PlaneMeshFactory.usesGeometryMesh(for: planeAnchor)
+        let mesh = meshResult.mesh
+        let usesGeometry = meshResult.usesGeometry
         let extent = planeAnchor.planeExtent
 
         if let existingAnchor = planeEntities[planeAnchor.identifier] {
