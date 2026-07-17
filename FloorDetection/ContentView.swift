@@ -57,6 +57,20 @@ struct ContentView: View {
         .animation(.easeInOut(duration: 0.2), value: isUIVisible)
     }
 
+    private var objectHeadline: String {
+        if let detectedObject = objectState.detectedObject {
+            return detectedObject.isTracked ? "Playground object" : "Playground object (lost)"
+        }
+        return objectState.isReferenceObjectLoaded ? "Object detection" : "Object detection (setup error)"
+    }
+
+    private var objectStatusColor: Color {
+        guard objectState.isDetected else {
+            return objectState.isReferenceObjectLoaded ? .gray : .red
+        }
+        return objectState.detectedObject?.isTracked == true ? .orange : .yellow
+    }
+
     private var uiVisibilityButton: some View {
         Button {
             isUIVisible.toggle()
@@ -75,10 +89,10 @@ struct ContentView: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
                 Circle()
-                    .fill(objectState.isDetected ? Color.orange : Color.gray)
+                    .fill(objectStatusColor)
                     .frame(width: 10, height: 10)
 
-                Text(objectState.isDetected ? "Playground object" : "Object detection")
+                Text(objectHeadline)
                     .font(.headline)
             }
 
@@ -87,19 +101,14 @@ struct ContentView: View {
                 .foregroundStyle(.primary)
                 .fixedSize(horizontal: false, vertical: true)
 
-            if objectState.isReferenceObjectLoaded {
-                Text("Point the camera at the physical object you scanned")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-
             if let detectedObject = objectState.detectedObject {
                 Text(String(
-                    format: "%@  %.1f × %.1f × %.1f cm",
+                    format: "%@  %.1f × %.1f × %.1f cm%@",
                     detectedObject.name,
                     detectedObject.extent.x * 100,
                     detectedObject.extent.y * 100,
-                    detectedObject.extent.z * 100
+                    detectedObject.extent.z * 100,
+                    detectedObject.isTracked ? "" : "  (tracking paused)"
                 ))
                 .font(.caption)
                 .foregroundStyle(.secondary)

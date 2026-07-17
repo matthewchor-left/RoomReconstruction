@@ -16,13 +16,20 @@ final class ObjectDetectionService: NSObject {
     private(set) var state = ObjectDetectionState.searching
 
     private weak var arView: ARView?
+    private var referenceObject: ARReferenceObject?
     private var objectEntities: [UUID: AnchorEntity] = [:]
+
+    /// Reference objects for the active AR session configuration.
+    var detectionObjects: Set<ARReferenceObject> {
+        guard let referenceObject else { return [] }
+        return [referenceObject]
+    }
 
     // MARK: - Lifecycle
 
     func bind(arView: ARView) {
         self.arView = arView
-        configureReferenceObject()
+        loadReferenceObjectIfNeeded()
     }
 
     func unbind() {
@@ -31,18 +38,11 @@ final class ObjectDetectionService: NSObject {
         arView = nil
     }
 
-    static func referenceObjects() -> Set<ARReferenceObject> {
-        guard let referenceObject = try? PlaygroundReferenceObject.load() else {
-            return []
-        }
-        return [referenceObject]
-    }
-
     // MARK: - Reference object setup
 
-    private func configureReferenceObject() {
+    private func loadReferenceObjectIfNeeded() {
         do {
-            _ = try PlaygroundReferenceObject.load()
+            referenceObject = try PlaygroundReferenceObject.load()
             state = ObjectDetectionState(
                 statusText: "Point camera at the scanned playground object",
                 isDetected: false,
@@ -50,6 +50,7 @@ final class ObjectDetectionService: NSObject {
                 detectedObject: nil
             )
         } catch {
+            referenceObject = nil
             state = ObjectDetectionState(
                 statusText: error.localizedDescription,
                 isDetected: false,
@@ -72,14 +73,16 @@ final class ObjectDetectionService: NSObject {
 
         for objectAnchor in objectAnchors {
             addObjectEntityIfNeeded(for: objectAnchor, in: arView)
-            updateState(with: objectAnchor)
+        }
+
+        if let frame = arView.session.currentFrame {
+            refreshTrackingState(using: frame)
         }
     }
 
-    private func handleObjectAnchorsUpdated(_ objectAnchors: [ARObjectAnchor]) {
-        for objectAnchor in objectAnchors {
-            updateState(with: objectAnchor)
-        }
+    private func handleObjectAnchorsUpdated() {
+        guard let arView, let frame = arView.session.currentFrame else { return }
+        refreshTrackingState(using: frame)
     }
 
     private func handleObjectAnchorRemovals(_ removedObjectAnchors: [ARObjectAnchor]) {
@@ -99,6 +102,32 @@ final class ObjectDetectionService: NSObject {
                 isReferenceObjectLoaded: state.isReferenceObjectLoaded,
                 detectedObject: nil
             )
+        }
+    }
+
+    private func refreshTrackingState(using frame: ARFrame) {
+        guard let arView else { return }
+
+        let viewportSize = arView.bounds.size
+        guard viewportSize.width > 0, viewportSize.height > 0 else { return }
+
+        let orientation = ObjectTrackingHeuristic.interfaceOrientation(for: arView)
+
+        for (id, entity) in objectEntities {
+            guard let anchor = frame.anchors.first(where: { $0.identifier == id }) as? ARObjectAnchor else {
+                entity.isEnabled = false
+                continue
+            }
+
+            let isTracked = ObjectTrackingHeuristic.isAnchorVisible(
+                anchor,
+                camera: frame.camera,
+                orientation: orientation,
+                viewportSize: viewportSize
+            )
+
+            entity.isEnabled = isTracked
+            updateState(with: anchor, isTracked: isTracked)
         }
     }
 
@@ -122,20 +151,22 @@ final class ObjectDetectionService: NSObject {
 
         let originAxes = ObjectAxisFactory.makeOriginAxes(extent: extent)
 
-        // Bind to the live ARKit anchor so RealityKit tracks pose updates automatically.
         let anchorEntity = AnchorEntity(anchor: objectAnchor)
+        anchorEntity.isEnabled = false
         anchorEntity.addChild(fill)
         anchorEntity.addChild(originAxes)
         arView.scene.addAnchor(anchorEntity)
         objectEntities[objectAnchor.identifier] = anchorEntity
     }
 
-    private func updateState(with objectAnchor: ARObjectAnchor) {
+    private func updateState(with objectAnchor: ARObjectAnchor, isTracked: Bool) {
         let referenceObject = objectAnchor.referenceObject
         let name = referenceObject.name ?? PlaygroundReferenceObject.resourceName
 
         state = ObjectDetectionState(
-            statusText: "Playground object tracked",
+            statusText: isTracked
+                ? "Playground object tracked"
+                : "Object lost — point camera back at the playground object",
             isDetected: true,
             isReferenceObjectLoaded: true,
             detectedObject: DetectedObjectInfo(
@@ -143,7 +174,7 @@ final class ObjectDetectionService: NSObject {
                 name: name,
                 transform: objectAnchor.transform,
                 extent: referenceObject.extent,
-                isTracked: true
+                isTracked: isTracked
             )
         )
     }
@@ -179,7 +210,15 @@ extension ObjectDetectionService: ARSessionDelegate {
         guard !objectAnchors.isEmpty else { return }
 
         MainThread.perform {
-            self.handleObjectAnchorsUpdated(objectAnchors)
+            self.handleObjectAnchorsUpdated()
+        }
+    }
+
+    func session(_ session: ARSession, didUpdate frame: ARFrame) {
+        guard !objectEntities.isEmpty else { return }
+
+        MainThread.perform {
+            self.refreshTrackingState(using: frame)
         }
     }
 
@@ -189,6 +228,41 @@ extension ObjectDetectionService: ARSessionDelegate {
 
         MainThread.perform {
             self.handleObjectAnchorRemovals(removedObjectAnchors)
+        }
+    }
+
+    func session(_ session: ARSession, didFailWithError error: Error) {
+        MainThread.perform {
+            self.state = ObjectDetectionState(
+                statusText: "Object detection failed: \(error.localizedDescription)",
+                isDetected: false,
+                isReferenceObjectLoaded: self.referenceObject != nil,
+                detectedObject: nil
+            )
+        }
+    }
+
+    func sessionWasInterrupted(_ session: ARSession) {
+        MainThread.perform {
+            self.state = ObjectDetectionState(
+                statusText: "AR session interrupted",
+                isDetected: false,
+                isReferenceObjectLoaded: self.referenceObject != nil,
+                detectedObject: nil
+            )
+        }
+    }
+
+    func sessionInterruptionEnded(_ session: ARSession) {
+        MainThread.perform {
+            if self.objectEntities.isEmpty {
+                self.state = ObjectDetectionState(
+                    statusText: self.searchingStatusText,
+                    isDetected: false,
+                    isReferenceObjectLoaded: self.referenceObject != nil,
+                    detectedObject: nil
+                )
+            }
         }
     }
 }

@@ -34,7 +34,7 @@ final class ARServiceContainer {
         let configuration = sessionService.makePlaneDetectionConfiguration(
             detectHorizontal: true,
             detectVertical: true,
-            detectionObjects: ObjectDetectionService.referenceObjects()
+            detectionObjects: objectDetection.detectionObjects
         )
         sessionService.run(configuration, delegate: delegateMultiplexer)
     }
