@@ -35,29 +35,108 @@ final class PlaneDetectionService: NSObject {
         arView = nil
     }
 
-    // MARK: - Visualization
+    // MARK: - Incremental visualization
 
-    private func refreshVisualization() {
-        guard let arView else { return }
+    private func handlePlaneAnchorUpdates(_ planes: [ARPlaneAnchor]) {
+        guard let arView, !planes.isEmpty else { return }
 
-        let horizontalPlanes = planeAnchors.values.filter { $0.alignment == .horizontal }
-        let newSelectedFloorID = selectFloorAnchorID(from: horizontalPlanes)
-        selectedFloorID = newSelectedFloorID
+        let previousSelectedFloorID = selectedFloorID
 
-        for planeAnchor in planeAnchors.values {
-            let isSelectedFloor = planeAnchor.identifier == newSelectedFloorID
-            let style = PlaneVisualizationStyle.style(for: planeAnchor, isSelectedFloor: isSelectedFloor)
-            upsertPlaneEntity(for: planeAnchor, color: style.color, in: arView)
+        for planeAnchor in planes {
+            planeAnchors[planeAnchor.identifier] = planeAnchor
         }
 
+        let newSelectedFloorID = selectFloorAnchorID(
+            from: planeAnchors.values.filter { $0.alignment == .horizontal }
+        )
+        selectedFloorID = newSelectedFloorID
+
+        for planeAnchor in planes {
+            let isSelectedFloor = planeAnchor.identifier == newSelectedFloorID
+            let color = PlaneVisualizationStyle.color(for: planeAnchor, isSelectedFloor: isSelectedFloor)
+            upsertPlaneEntity(for: planeAnchor, color: color, in: arView)
+        }
+
+        if newSelectedFloorID != previousSelectedFloorID {
+            refreshSelectionAppearance(
+                previousSelectedFloorID: previousSelectedFloorID,
+                newSelectedFloorID: newSelectedFloorID,
+                excluding: Set(planes.map(\.identifier)),
+                in: arView
+            )
+        }
+
+        updateDetectionState()
+    }
+
+    private func handlePlaneAnchorRemovals(_ removedIDs: [UUID]) {
+        guard let arView else { return }
+
+        for id in removedIDs {
+            planeAnchors.removeValue(forKey: id)
+
+            if let entity = planeEntities.removeValue(forKey: id) {
+                arView.scene.removeAnchor(entity)
+            }
+
+            if selectedFloorID == id {
+                selectedFloorID = nil
+            }
+        }
+
+        selectedFloorID = selectFloorAnchorID(
+            from: planeAnchors.values.filter { $0.alignment == .horizontal }
+        )
+        updateDetectionState()
+    }
+
+    private func refreshAllPlanes() {
+        guard let arView else { return }
+
+        selectedFloorID = selectFloorAnchorID(
+            from: planeAnchors.values.filter { $0.alignment == .horizontal }
+        )
+
+        for planeAnchor in planeAnchors.values {
+            let isSelectedFloor = planeAnchor.identifier == selectedFloorID
+            let color = PlaneVisualizationStyle.color(for: planeAnchor, isSelectedFloor: isSelectedFloor)
+            upsertPlaneEntity(for: planeAnchor, color: color, in: arView)
+        }
+
+        purgeStalePlaneEntities(in: arView)
+        updateDetectionState()
+    }
+
+    private func refreshSelectionAppearance(
+        previousSelectedFloorID: UUID?,
+        newSelectedFloorID: UUID?,
+        excluding excludedIDs: Set<UUID>,
+        in arView: ARView
+    ) {
+        let idsToRestyle = Set([previousSelectedFloorID, newSelectedFloorID].compactMap { $0 })
+            .subtracting(excludedIDs)
+
+        for id in idsToRestyle {
+            guard let planeAnchor = planeAnchors[id] else { continue }
+            let isSelectedFloor = id == newSelectedFloorID
+            let color = PlaneVisualizationStyle.color(for: planeAnchor, isSelectedFloor: isSelectedFloor)
+            updatePlaneMaterial(for: id, color: color)
+        }
+    }
+
+    private func purgeStalePlaneEntities(in arView: ARView) {
         let validIDs = Set(planeAnchors.keys)
         for id in planeEntities.keys where !validIDs.contains(id) {
             if let entity = planeEntities.removeValue(forKey: id) {
                 arView.scene.removeAnchor(entity)
             }
         }
+    }
 
-        if let floorID = newSelectedFloorID, let floor = planeAnchors[floorID] {
+    // MARK: - State
+
+    private func updateDetectionState() {
+        if let floorID = selectedFloorID, let floor = planeAnchors[floorID] {
             if PlaneVisualizationStyle.isConfirmedFloor(floor) {
                 updateConfirmedFloorState(with: floor)
             } else {
@@ -117,6 +196,8 @@ final class PlaneDetectionService: NSObject {
         )
     }
 
+    // MARK: - Scene entities
+
     private func clearVisualization() {
         guard let arView else {
             planeEntities.removeAll()
@@ -134,33 +215,54 @@ final class PlaneDetectionService: NSObject {
         color: UIColor,
         in arView: ARView
     ) {
-        let extent = planeAnchor.planeExtent
-        let width = max(extent.width, 0.05)
-        let depth = max(extent.height, 0.05)
-        let mesh = MeshResource.generatePlane(width: width, depth: depth)
+        guard let mesh = PlaneMeshFactory.mesh(from: planeAnchor) else { return }
 
         var material = SimpleMaterial()
         material.color = .init(tint: color)
         material.roughness = 1.0
         material.metallic = 0.0
 
+        let usesGeometry = PlaneMeshFactory.usesGeometryMesh(for: planeAnchor)
+        let extent = planeAnchor.planeExtent
+
         if let existingAnchor = planeEntities[planeAnchor.identifier] {
             existingAnchor.transform = Transform(matrix: planeAnchor.transform)
 
             if let model = existingAnchor.children.first as? ModelEntity {
                 model.model = ModelComponent(mesh: mesh, materials: [material])
-                model.orientation = simd_quatf(angle: extent.rotationOnYAxis, axis: [0, 1, 0])
+                if usesGeometry {
+                    model.orientation = simd_quatf(angle: 0, axis: [0, 1, 0])
+                } else {
+                    model.orientation = simd_quatf(angle: extent.rotationOnYAxis, axis: [0, 1, 0])
+                }
             }
             return
         }
 
         let model = ModelEntity(mesh: mesh, materials: [material])
-        model.orientation = simd_quatf(angle: extent.rotationOnYAxis, axis: [0, 1, 0])
+        if usesGeometry {
+            model.orientation = simd_quatf(angle: 0, axis: [0, 1, 0])
+        } else {
+            model.orientation = simd_quatf(angle: extent.rotationOnYAxis, axis: [0, 1, 0])
+        }
 
         let anchorEntity = AnchorEntity(world: planeAnchor.transform)
         anchorEntity.addChild(model)
         arView.scene.addAnchor(anchorEntity)
         planeEntities[planeAnchor.identifier] = anchorEntity
+    }
+
+    private func updatePlaneMaterial(for planeID: UUID, color: UIColor) {
+        guard let model = planeEntities[planeID]?.children.first as? ModelEntity else { return }
+
+        var material = SimpleMaterial()
+        material.color = .init(tint: color)
+        material.roughness = 1.0
+        material.metallic = 0.0
+
+        if let mesh = model.model?.mesh {
+            model.model = ModelComponent(mesh: mesh, materials: [material])
+        }
     }
 
     // MARK: - Floor selection
@@ -201,13 +303,6 @@ final class PlaneDetectionService: NSObject {
 
         return "Scanning… \(summary)"
     }
-
-    private func handlePlaneAnchorUpdates(_ planes: [ARPlaneAnchor]) {
-        for planeAnchor in planes {
-            planeAnchors[planeAnchor.identifier] = planeAnchor
-        }
-        refreshVisualization()
-    }
 }
 
 // MARK: - ARSessionDelegate
@@ -237,18 +332,7 @@ extension PlaneDetectionService: ARSessionDelegate {
         guard !removedIDs.isEmpty else { return }
 
         MainThread.perform {
-            for id in removedIDs {
-                self.planeAnchors.removeValue(forKey: id)
-
-                if let entity = self.planeEntities.removeValue(forKey: id) {
-                    self.arView?.scene.removeAnchor(entity)
-                }
-
-                if self.selectedFloorID == id {
-                    self.selectedFloorID = nil
-                }
-            }
-            self.refreshVisualization()
+            self.handlePlaneAnchorRemovals(removedIDs)
         }
     }
 
@@ -276,7 +360,7 @@ extension PlaneDetectionService: ARSessionDelegate {
 
     func sessionInterruptionEnded(_ session: ARSession) {
         MainThread.perform {
-            self.refreshVisualization()
+            self.refreshAllPlanes()
         }
     }
 }
