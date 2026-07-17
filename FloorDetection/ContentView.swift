@@ -113,8 +113,8 @@ struct ContentView: View {
             Text("How to scan")
                 .font(.subheadline.weight(.semibold))
 
-            Text("1. Point the camera at the floor")
-            Text("2. Move the phone slowly left and right")
+            Text("1. Point the camera at floors and walls")
+            Text("2. Move the phone slowly to scan horizontal and vertical surfaces")
             Text("3. Keep the room well lit")
             Text("4. Walk around to build the white world-map point cloud")
         }

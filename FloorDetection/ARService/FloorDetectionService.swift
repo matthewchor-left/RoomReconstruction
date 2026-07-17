@@ -10,7 +10,7 @@ import Observation
 import RealityKit
 import UIKit
 
-/// Detects horizontal planes, selects the floor, and visualizes it in `ARView`.
+/// Detects horizontal and vertical planes, selects the floor, and visualizes surfaces in `ARView`.
 @Observable
 final class FloorDetectionService: NSObject {
 
@@ -45,13 +45,13 @@ final class FloorDetectionService: NSObject {
         let newSelectedFloorID = selectFloorAnchorID(from: horizontalPlanes)
         selectedFloorID = newSelectedFloorID
 
-        for planeAnchor in horizontalPlanes {
+        for planeAnchor in planeAnchors.values {
             let isSelectedFloor = planeAnchor.identifier == newSelectedFloorID
             let color = color(for: planeAnchor, isSelectedFloor: isSelectedFloor)
             upsertPlaneEntity(for: planeAnchor, color: color, in: arView)
         }
 
-        let validIDs = Set(horizontalPlanes.map(\.identifier))
+        let validIDs = Set(planeAnchors.keys)
         for id in planeEntities.keys where !validIDs.contains(id) {
             if let entity = planeEntities.removeValue(forKey: id) {
                 arView.scene.removeAnchor(entity)
@@ -61,7 +61,12 @@ final class FloorDetectionService: NSObject {
         if let floorID = newSelectedFloorID, let floor = planeAnchors[floorID] {
             updateState(with: floor)
         } else {
-            state = .scanning
+            state = FloorDetectionState(
+                statusText: scanningStatusText(),
+                floorDetected: false,
+                floorHeight: nil,
+                selectedFloor: nil
+            )
         }
     }
 
@@ -161,35 +166,99 @@ final class FloorDetectionService: NSObject {
             return UIColor.systemGreen.withAlphaComponent(0.40)
         }
 
+        let alpha: CGFloat = 0.22
         if ARPlaneAnchor.isClassificationSupported {
             switch plane.classification {
-            case .table:
-                return UIColor.systemOrange.withAlphaComponent(0.20)
             case .floor:
-                return UIColor.systemGreen.withAlphaComponent(0.20)
-            default:
-                return UIColor.systemBlue.withAlphaComponent(0.15)
+                return UIColor.systemGreen.withAlphaComponent(alpha)
+            case .table:
+                return UIColor.systemOrange.withAlphaComponent(alpha)
+            case .wall:
+                return UIColor.systemPurple.withAlphaComponent(alpha)
+            case .ceiling:
+                return UIColor.systemCyan.withAlphaComponent(alpha)
+            case .door:
+                return UIColor.systemBrown.withAlphaComponent(alpha)
+            case .window:
+                return UIColor.systemTeal.withAlphaComponent(alpha)
+            case .seat:
+                return UIColor.systemYellow.withAlphaComponent(alpha)
+            case .none:
+                break
+            @unknown default:
+                break
             }
         }
 
-        return UIColor.systemBlue.withAlphaComponent(0.15)
+        switch plane.alignment {
+        case .horizontal:
+            return UIColor.systemBlue.withAlphaComponent(0.15)
+        case .vertical:
+            return UIColor.systemIndigo.withAlphaComponent(0.15)
+        @unknown default:
+            return UIColor.systemGray.withAlphaComponent(0.15)
+        }
     }
 
     private func classificationLabel(for plane: ARPlaneAnchor) -> String {
         guard ARPlaneAnchor.isClassificationSupported else {
-            return "Floor candidate"
+            switch plane.alignment {
+            case .horizontal:
+                return "Horizontal plane"
+            case .vertical:
+                return "Vertical plane"
+            @unknown default:
+                return "Plane"
+            }
         }
 
         switch plane.classification {
         case .floor:
             return "Floor"
         case .table:
-            return "Table (ignored as floor)"
+            return "Table"
+        case .wall:
+            return "Wall"
+        case .ceiling:
+            return "Ceiling"
+        case .door:
+            return "Door"
+        case .window:
+            return "Window"
+        case .seat:
+            return "Seat"
         case .none:
-            return "Floor candidate"
+            switch plane.alignment {
+            case .horizontal:
+                return "Horizontal plane"
+            case .vertical:
+                return "Vertical plane"
+            @unknown default:
+                return "Plane"
+            }
         @unknown default:
-            return "Floor candidate"
+            return "Plane"
         }
+    }
+
+    private func scanningStatusText() -> String {
+        let planes = Array(planeAnchors.values)
+        guard !planes.isEmpty else {
+            return "Move phone slowly to scan floors and walls…"
+        }
+
+        var counts: [String: Int] = [:]
+        for plane in planes {
+            let label = classificationLabel(for: plane)
+            counts[label, default: 0] += 1
+        }
+
+        let summary = counts
+            .sorted { $0.key < $1.key }
+            .map { label, count in "\(count) \(label.lowercased())" }
+            .joined(separator: ", ")
+
+        return "Scanning… \(summary)"
     }
 }
 
@@ -247,7 +316,7 @@ extension FloorDetectionService: ARSessionDelegate {
 
     func sessionInterruptionEnded(_ session: ARSession) {
         DispatchQueue.main.async {
-            self.state.statusText = "Move phone slowly to scan the floor…"
+            self.state.statusText = "Move phone slowly to scan floors and walls…"
         }
     }
 }

@@ -22,7 +22,7 @@ struct FloorPlaneInfo: Equatable, Identifiable {
 
 /// UI-facing state published by `FloorDetectionService`.
 struct FloorDetectionState: Equatable {
-    var statusText: String = "Move phone slowly to scan the floor…"
+    var statusText: String = "Move phone slowly to scan floors and walls…"
     var floorDetected: Bool = false
     var floorHeight: Float?
     var selectedFloor: FloorPlaneInfo?

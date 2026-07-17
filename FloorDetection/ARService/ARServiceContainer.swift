@@ -28,7 +28,10 @@ final class ARServiceContainer {
             featurePointCloud
         ])
 
-        let configuration = sessionService.makePlaneDetectionConfiguration(detectHorizontal: true)
+        let configuration = sessionService.makePlaneDetectionConfiguration(
+            detectHorizontal: true,
+            detectVertical: true
+        )
         sessionService.run(configuration, delegate: delegateMultiplexer)
     }
 
