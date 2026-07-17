@@ -58,7 +58,7 @@ final class ARSessionService {
     func makePlaneDetectionConfiguration(
         detectHorizontal: Bool = true,
         detectVertical: Bool = false,
-        detectionImages: Set<ARReferenceImage> = []
+        detectionObjects: Set<ARReferenceObject> = []
     ) -> ARWorldTrackingConfiguration {
         let configuration = makeWorldTrackingConfiguration()
 
@@ -68,9 +68,8 @@ final class ARSessionService {
 
         configuration.planeDetection = planeDetection
 
-        if !detectionImages.isEmpty {
-            configuration.detectionImages = detectionImages
-            configuration.maximumNumberOfTrackedImages = detectionImages.count
+        if !detectionObjects.isEmpty {
+            configuration.detectionObjects = detectionObjects
         }
 
         return configuration

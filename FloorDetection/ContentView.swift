@@ -19,8 +19,8 @@ struct ContentView: View {
         arServiceContainer.featurePointCloud
     }
 
-    private var imageState: ImageDetectionState {
-        arServiceContainer.imageDetection.state
+    private var objectState: ObjectDetectionState {
+        arServiceContainer.objectDetection.state
     }
 
     var body: some View {
@@ -32,7 +32,7 @@ struct ContentView: View {
 
             if isUIVisible {
                 VStack(alignment: .leading, spacing: 12) {
-                    imageDetectionCard
+                    objectDetectionCard
                     statusCard
                     planeColorLegend
                     featurePointControls(
@@ -71,35 +71,35 @@ struct ContentView: View {
         .accessibilityLabel(isUIVisible ? "Hide UI" : "Show UI")
     }
 
-    private var imageDetectionCard: some View {
+    private var objectDetectionCard: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
                 Circle()
-                    .fill(imageState.isDetected ? Color.pink : Color.gray)
+                    .fill(objectState.isDetected ? Color.orange : Color.gray)
                     .frame(width: 10, height: 10)
 
-                Text(imageState.isDetected ? "Playground marker" : "Image detection")
+                Text(objectState.isDetected ? "Playground object" : "Object detection")
                     .font(.headline)
             }
 
-            Text(imageState.statusText)
+            Text(objectState.statusText)
                 .font(.subheadline)
                 .foregroundStyle(.primary)
                 .fixedSize(horizontal: false, vertical: true)
 
-            if imageState.isReferenceImageLoaded {
-                Text("Print or display playground.png at 7.1 cm width for best results")
+            if objectState.isReferenceObjectLoaded {
+                Text("Point the camera at the physical object you scanned")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
 
-            if let detectedImage = imageState.detectedImage {
+            if let detectedObject = objectState.detectedObject {
                 Text(String(
-                    format: "%@  %.0f × %.0f cm  tracked: %@",
-                    detectedImage.name,
-                    detectedImage.width * 100,
-                    detectedImage.height * 100,
-                    detectedImage.isTracked ? "yes" : "no"
+                    format: "%@  %.1f × %.1f × %.1f cm",
+                    detectedObject.name,
+                    detectedObject.extent.x * 100,
+                    detectedObject.extent.y * 100,
+                    detectedObject.extent.z * 100
                 ))
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -144,8 +144,10 @@ struct ContentView: View {
             Text("Colors")
                 .font(.subheadline.weight(.semibold))
 
-            legendRow(color: .pink, label: "Playground marker overlay")
-            legendRow(color: .yellow, label: "Playground marker border")
+            legendRow(color: .orange, label: "Detected object bounding box")
+            legendRow(color: .red, label: "Origin +X axis")
+            legendRow(color: .green, label: "Origin +Y axis")
+            legendRow(color: .blue, label: "Origin +Z axis")
 
             Text("Plane colors")
                 .font(.subheadline.weight(.semibold))
@@ -216,7 +218,7 @@ struct ContentView: View {
             Text("How to scan")
                 .font(.subheadline.weight(.semibold))
 
-            Text("1. Print or display playground.png and point the camera at it")
+            Text("1. Point the camera at the scanned playground object")
             Text("2. Point the camera at floors and walls")
             Text("3. Move the phone slowly to scan horizontal and vertical surfaces")
             Text("4. Keep the room well lit")
