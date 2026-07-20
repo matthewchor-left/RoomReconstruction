@@ -1,0 +1,77 @@
+//
+//  ARServiceContainer.swift
+//  RoomReconstruction
+//
+
+import ARKit
+import Observation
+import RealityKit
+
+/// Coordinates all AR feature services behind one session.
+@Observable
+final class ARServiceContainer {
+
+    let planeDetection = PlaneDetectionService()
+    let featurePointCloud = FeaturePointCloudService()
+    let objectDetection = ObjectDetectionService()
+    let roomBatchSync = RoomBatchSync()
+    let pointSyncQueue = PointSyncQueue()
+
+    private let sessionService = ARSessionService()
+    private let delegateMultiplexer = ARSessionDelegateMultiplexer()
+    private var syncSessionId = UUID()
+    private var syncSequence = 0
+
+    func start(in arView: ARView) {
+        sessionService.attach(to: arView)
+        guard let session = sessionService.session else { return }
+
+        syncSessionId = UUID()
+        syncSequence = 0
+        featurePointCloud.resetPointSyncState()
+
+        planeDetection.bind(arView: arView)
+        featurePointCloud.bind(arView: arView, session: session, pointSyncQueue: pointSyncQueue)
+        objectDetection.bind(arView: arView)
+
+        delegateMultiplexer.setHandlers([
+            planeDetection,
+            featurePointCloud,
+            objectDetection
+        ])
+
+        let configuration = sessionService.makePlaneDetectionConfiguration(
+            detectHorizontal: true,
+            detectVertical: true,
+            detectionObjects: objectDetection.detectionObjects
+        )
+        sessionService.run(configuration, delegate: delegateMultiplexer)
+        roomBatchSync.start(with: self)
+    }
+
+    func stop() {
+        roomBatchSync.stop()
+        planeDetection.unbind()
+        featurePointCloud.unbind()
+        objectDetection.unbind()
+        delegateMultiplexer.setHandlers([])
+        sessionService.pause()
+        sessionService.detach()
+    }
+
+    func makeRoomBatch() -> RoomBatch {
+        let trackingState = sessionService.session?.currentFrame?.camera.trackingState
+        syncSequence += 1
+        return RoomBatchBuilder.make(
+            sessionId: syncSessionId,
+            sequence: syncSequence,
+            pointOps: pointSyncQueue.drain(),
+            planeAnchors: planeDetection.allPlaneAnchors(),
+            selectedFloorID: planeDetection.selectedFloorAnchorID,
+            objectState: objectDetection.state,
+            framePoints: featurePointCloud.framePointPositions(),
+            worldMappingStatus: featurePointCloud.worldMappingStatus,
+            trackingState: trackingState
+        )
+    }
+}

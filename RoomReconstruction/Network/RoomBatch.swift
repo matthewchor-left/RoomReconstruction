@@ -1,0 +1,238 @@
+//
+//  RoomBatch.swift
+//  RoomReconstruction
+//
+
+import ARKit
+import simd
+
+struct RoomBatch: Codable, Equatable {
+    let protocolVersion: Int
+    let capturedAt: TimeInterval
+    let sessionId: String
+    let sequence: Int
+    let session: SessionSnapshot
+    let framePoints: [[Float]]
+    let planes: [PlaneSnapshot]
+    let objects: ObjectsSnapshot
+    let pointOps: [PointOp]
+}
+
+struct SessionSnapshot: Codable, Equatable {
+    let trackingState: String
+    let worldMappingStatus: String
+}
+
+struct PointOp: Codable, Equatable {
+    let kind: String
+    let points: [FeaturePointSnapshot]?
+    let ids: [UInt64]?
+
+    static func add(_ points: [FeaturePointSnapshot]) -> PointOp {
+        PointOp(kind: "addPoints", points: points, ids: nil)
+    }
+
+    static func remove(_ ids: [UInt64]) -> PointOp {
+        PointOp(kind: "removePoints", points: nil, ids: ids)
+    }
+}
+
+struct FeaturePointSnapshot: Codable, Equatable {
+    let id: UInt64
+    let position: [Float]
+}
+
+struct PlaneSnapshot: Codable, Equatable, Identifiable {
+    let id: String
+    let alignment: String
+    let classification: String
+    let position: [Float]
+    let center: [Float]
+    let rotationOnYAxis: Float
+    /// Column-major 4×4 anchor transform (matches simd_float4x4 / RealityKit).
+    let transform: [Float]
+    let extent: PlaneExtentSnapshot
+    /// `ARPlaneAnchor.geometry` mesh in anchor-local space (when available).
+    let geometry: PlaneGeometrySnapshot?
+    let isSelectedFloor: Bool
+}
+
+struct PlaneGeometrySnapshot: Codable, Equatable {
+    let vertices: [[Float]]
+    let triangleIndices: [Int]
+}
+
+struct PlaneExtentSnapshot: Codable, Equatable {
+    let width: Float
+    let depth: Float
+}
+
+struct ObjectsSnapshot: Codable, Equatable {
+    let playground: PlaygroundSnapshot
+}
+
+struct PlaygroundSnapshot: Codable, Equatable {
+    let detected: Bool
+    let tracked: Bool?
+    let name: String?
+    let position: [Float]?
+    let extent: [Float]?
+    let error: String?
+}
+
+enum RoomBatchBuilder {
+
+    static let protocolVersion = 2
+
+    static func make(
+        sessionId: UUID,
+        sequence: Int,
+        pointOps: [PointOp],
+        planeAnchors: [ARPlaneAnchor],
+        selectedFloorID: UUID?,
+        objectState: ObjectDetectionState,
+        framePoints: [SIMD3<Float>],
+        worldMappingStatus: ARFrame.WorldMappingStatus,
+        trackingState: ARCamera.TrackingState?
+    ) -> RoomBatch {
+        RoomBatch(
+            protocolVersion: protocolVersion,
+            capturedAt: Date().timeIntervalSince1970,
+            sessionId: sessionId.uuidString,
+            sequence: sequence,
+            session: SessionSnapshot(
+                trackingState: trackingStateLabel(trackingState),
+                worldMappingStatus: worldMappingStatusLabel(worldMappingStatus)
+            ),
+            framePoints: framePoints.map { [$0.x, $0.y, $0.z] },
+            planes: planeAnchors.map { plane in
+                let position = plane.transform.columns.3
+                let extent = plane.planeExtent
+                let center = plane.center
+                let isSelectedFloor = plane.identifier == selectedFloorID
+                return PlaneSnapshot(
+                    id: plane.identifier.uuidString,
+                    alignment: alignmentLabel(plane.alignment),
+                    classification: PlaneVisualizationStyle.label(for: plane),
+                    position: [position.x, position.y, position.z],
+                    center: [center.x, center.y, center.z],
+                    rotationOnYAxis: extent.rotationOnYAxis,
+                    transform: matrixArray(plane.transform),
+                    extent: PlaneExtentSnapshot(width: extent.width, depth: extent.height),
+                    geometry: geometrySnapshot(from: plane),
+                    isSelectedFloor: isSelectedFloor
+                )
+            },
+            objects: ObjectsSnapshot(
+                playground: playgroundSnapshot(from: objectState)
+            ),
+            pointOps: pointOps
+        )
+    }
+
+    private static func playgroundSnapshot(from state: ObjectDetectionState) -> PlaygroundSnapshot {
+        guard state.isReferenceObjectLoaded else {
+            return PlaygroundSnapshot(
+                detected: false,
+                tracked: nil,
+                name: nil,
+                position: nil,
+                extent: nil,
+                error: "reference_object_not_loaded"
+            )
+        }
+
+        guard let object = state.detectedObject else {
+            return PlaygroundSnapshot(
+                detected: false,
+                tracked: false,
+                name: PlaygroundReferenceObject.resourceName,
+                position: nil,
+                extent: nil,
+                error: nil
+            )
+        }
+
+        let position = object.position
+        return PlaygroundSnapshot(
+            detected: true,
+            tracked: object.isTracked,
+            name: object.name,
+            position: [position.x, position.y, position.z],
+            extent: [object.extent.x, object.extent.y, object.extent.z],
+            error: nil
+        )
+    }
+
+    private static func trackingStateLabel(_ state: ARCamera.TrackingState?) -> String {
+        guard let state else { return "unavailable" }
+        switch state {
+        case .normal:
+            return "normal"
+        case .notAvailable:
+            return "not_available"
+        case .limited(let reason):
+            switch reason {
+            case .initializing:
+                return "limited_initializing"
+            case .excessiveMotion:
+                return "limited_excessive_motion"
+            case .insufficientFeatures:
+                return "limited_insufficient_features"
+            case .relocalizing:
+                return "limited_relocalizing"
+            @unknown default:
+                return "limited_unknown"
+            }
+        }
+    }
+
+    private static func worldMappingStatusLabel(_ status: ARFrame.WorldMappingStatus) -> String {
+        switch status {
+        case .notAvailable:
+            return "not_available"
+        case .limited:
+            return "limited"
+        case .extending:
+            return "extending"
+        case .mapped:
+            return "mapped"
+        @unknown default:
+            return "unknown"
+        }
+    }
+
+    private static func alignmentLabel(_ alignment: ARPlaneAnchor.Alignment) -> String {
+        switch alignment {
+        case .horizontal:
+            return "horizontal"
+        case .vertical:
+            return "vertical"
+        @unknown default:
+            return "unknown"
+        }
+    }
+
+    private static func matrixArray(_ matrix: simd_float4x4) -> [Float] {
+        [
+            matrix.columns.0.x, matrix.columns.0.y, matrix.columns.0.z, matrix.columns.0.w,
+            matrix.columns.1.x, matrix.columns.1.y, matrix.columns.1.z, matrix.columns.1.w,
+            matrix.columns.2.x, matrix.columns.2.y, matrix.columns.2.z, matrix.columns.2.w,
+            matrix.columns.3.x, matrix.columns.3.y, matrix.columns.3.z, matrix.columns.3.w
+        ]
+    }
+
+    private static func geometrySnapshot(from plane: ARPlaneAnchor) -> PlaneGeometrySnapshot? {
+        let geometry = plane.geometry
+        guard geometry.vertices.count >= 3, geometry.triangleIndices.count >= 3 else {
+            return nil
+        }
+
+        return PlaneGeometrySnapshot(
+            vertices: geometry.vertices.map { vertex in
+                [vertex.x, vertex.y, vertex.z]
+            },
+            triangleIndices: geometry.triangleIndices.map { Int($0) }
+        )
+    }
+}
