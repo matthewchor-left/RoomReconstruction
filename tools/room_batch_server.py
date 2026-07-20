@@ -21,8 +21,8 @@ class RoomState:
     planes: list[dict[str, Any]] = field(default_factory=list)
     playground: dict[str, Any] = field(default_factory=dict)
     session: dict[str, Any] = field(default_factory=dict)
-    last_add_count = 0
-    last_remove_count = 0
+    last_add_count: int = 0
+    last_remove_count: int = 0
 
 
 class RoomStateStore:

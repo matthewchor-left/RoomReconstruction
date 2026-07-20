@@ -19,6 +19,7 @@ final class RoomBatchSync {
 
     private(set) var lastSyncDate: Date?
     private(set) var lastSyncError: String?
+    private(set) var lastSyncLog: RoomBatchSyncLog?
     private(set) var isSyncing = false
 
     private let uploader = RoomBatchUploader()
@@ -51,13 +52,22 @@ final class RoomBatchSync {
         defer { isSyncing = false }
 
         let batch = container.makeRoomBatch()
+        let sentBefore = container.featurePointCloud.sentWorldPointCount
+        let syncLog = RoomBatchSyncLog.make(from: batch, totalSentWorldPointCount: sentBefore)
+        print("[RoomSync] sending \(syncLog.logLine)")
+
         do {
             try await uploader.post(batch, to: url)
             container.featurePointCloud.acknowledgeSent(pointOps: batch.pointOps)
+            let sentAfter = container.featurePointCloud.sentWorldPointCount
+            let completedLog = RoomBatchSyncLog.make(from: batch, totalSentWorldPointCount: sentAfter)
+            lastSyncLog = completedLog
+            print("[RoomSync] success \(completedLog.logLine)")
             lastSyncDate = Date()
             lastSyncError = nil
         } catch {
             lastSyncError = error.localizedDescription
+            print("[RoomSync] failed seq=\(batch.sequence) error=\(error.localizedDescription)")
         }
     }
 }

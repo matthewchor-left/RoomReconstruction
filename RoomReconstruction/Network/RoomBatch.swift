@@ -42,6 +42,58 @@ struct FeaturePointSnapshot: Codable, Equatable {
     let position: [Float]
 }
 
+struct RoomBatchSyncLog: Equatable {
+    let sequence: Int
+    let sessionId: String
+    let trackingState: String
+    let worldMappingStatus: String
+    let pointOpCount: Int
+    let addPointCount: Int
+    let removePointCount: Int
+    let framePointCount: Int
+    let planeCount: Int
+    let playgroundDetected: Bool
+    let totalSentWorldPointCount: Int
+
+    static func make(from batch: RoomBatch, totalSentWorldPointCount: Int) -> RoomBatchSyncLog {
+        var addPointCount = 0
+        var removePointCount = 0
+        for op in batch.pointOps {
+            switch op.kind {
+            case "addPoints":
+                addPointCount += op.points?.count ?? 0
+            case "removePoints":
+                removePointCount += op.ids?.count ?? 0
+            default:
+                break
+            }
+        }
+
+        return RoomBatchSyncLog(
+            sequence: batch.sequence,
+            sessionId: batch.sessionId,
+            trackingState: batch.session.trackingState,
+            worldMappingStatus: batch.session.worldMappingStatus,
+            pointOpCount: batch.pointOps.count,
+            addPointCount: addPointCount,
+            removePointCount: removePointCount,
+            framePointCount: batch.framePoints.count,
+            planeCount: batch.planes.count,
+            playgroundDetected: batch.objects.playground.detected,
+            totalSentWorldPointCount: totalSentWorldPointCount
+        )
+    }
+
+    var logLine: String {
+        "v=\(RoomBatchBuilder.protocolVersion) seq=\(sequence) session=\(sessionId) "
+            + "tracking=\(trackingState) mapping=\(worldMappingStatus) "
+            + "pointOps=\(pointOpCount) +\(addPointCount)/-\(removePointCount) "
+            + "framePoints=\(framePointCount) planes=\(planeCount) "
+            + "totalSentWorldPoints=\(totalSentWorldPointCount) "
+            + "playground_detected=\(playgroundDetected)"
+    }
+}
+
 struct PlaneSnapshot: Codable, Equatable, Identifiable {
     let id: String
     let alignment: String

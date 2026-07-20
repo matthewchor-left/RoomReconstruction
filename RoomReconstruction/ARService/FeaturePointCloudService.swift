@@ -76,6 +76,10 @@ final class FeaturePointCloudService: NSObject {
         lastFramePointPositions
     }
 
+    var sentWorldPointCount: Int {
+        sentPointIds.count
+    }
+
     func acknowledgeSent(pointOps: [PointOp]) {
         for op in pointOps {
             switch op.kind {

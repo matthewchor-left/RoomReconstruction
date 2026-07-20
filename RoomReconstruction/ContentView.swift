@@ -181,6 +181,13 @@ struct ContentView: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
 
+            if let lastSyncLog = syncService.lastSyncLog {
+                Text(lastSyncLog.logLine)
+                    .font(.caption2.monospaced())
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
             if let lastSyncDate = syncService.lastSyncDate {
                 Text("Last sync: \(lastSyncDate.formatted(date: .omitted, time: .standard))")
                     .font(.caption)
