@@ -29,6 +29,29 @@ enum PlaneMeshFactory {
         return try? MeshResource.generate(from: [descriptor])
     }
 
+    struct ModelPlacement {
+        let position: SIMD3<Float>
+        let orientation: simd_quatf
+    }
+
+    /// Local-space placement for the plane model relative to its `ARPlaneAnchor`.
+    ///
+    /// Matches Apple's iOS 16+ guidance: the anchor transform is no longer rotated on the Y axis,
+    /// so apps must apply `planeExtent.rotationOnYAxis` and `center` to the visual. Horizontal vs
+    /// vertical orientation comes from the anchor transform — not different local tilts.
+    static func modelPlacement(for anchor: ARPlaneAnchor, usesGeometry: Bool) -> ModelPlacement {
+        let yRotation = simd_quatf(angle: anchor.planeExtent.rotationOnYAxis, axis: [0, 1, 0])
+
+        if usesGeometry {
+            // Custom mesh from ARPlaneGeometry vertices still needs extent rotation on iOS 16+.
+            // ARSCNPlaneGeometry (Apple sample) applies this internally via update(from:).
+            return ModelPlacement(position: anchor.center, orientation: yRotation)
+        }
+
+        // Rectangular fallback from planeExtent width/height (RealityKit generatePlane on local XZ).
+        return ModelPlacement(position: anchor.center, orientation: yRotation)
+    }
+
     /// Geometry mesh when possible; rectangular fallback for early/incomplete detections.
     static func meshResult(from anchor: ARPlaneAnchor) -> MeshResult? {
         if let geometryMesh = mesh(from: anchor.geometry) {

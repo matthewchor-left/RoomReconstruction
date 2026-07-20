@@ -3,6 +3,7 @@
 //  FloorDetection
 //
 
+import ARKit
 import Observation
 import RealityKit
 
@@ -13,6 +14,7 @@ final class ARServiceContainer {
     let planeDetection = PlaneDetectionService()
     let featurePointCloud = FeaturePointCloudService()
     let objectDetection = ObjectDetectionService()
+    let roomBatchSync = RoomBatchSync()
 
     private let sessionService = ARSessionService()
     private let delegateMultiplexer = ARSessionDelegateMultiplexer()
@@ -37,14 +39,28 @@ final class ARServiceContainer {
             detectionObjects: objectDetection.detectionObjects
         )
         sessionService.run(configuration, delegate: delegateMultiplexer)
+        roomBatchSync.start(with: self)
     }
 
     func stop() {
+        roomBatchSync.stop()
         planeDetection.unbind()
         featurePointCloud.unbind()
         objectDetection.unbind()
         delegateMultiplexer.setHandlers([])
         sessionService.pause()
         sessionService.detach()
+    }
+
+    func makeRoomBatch() -> RoomBatch {
+        let trackingState = sessionService.session?.currentFrame?.camera.trackingState
+        return RoomBatchBuilder.make(
+            planeAnchors: planeDetection.allPlaneAnchors(),
+            selectedFloorID: planeDetection.selectedFloorAnchorID,
+            objectState: objectDetection.state,
+            worldMapPoints: featurePointCloud.worldMapPointPositions(),
+            worldMappingStatus: featurePointCloud.worldMappingStatus,
+            trackingState: trackingState
+        )
     }
 }

@@ -23,36 +23,54 @@ struct ContentView: View {
         arServiceContainer.objectDetection.state
     }
 
+    private var roomBatchSync: RoomBatchSync {
+        arServiceContainer.roomBatchSync
+    }
+
     var body: some View {
         @Bindable var pointCloudService = arServiceContainer.featurePointCloud
+        @Bindable var syncService = arServiceContainer.roomBatchSync
 
         ZStack {
             ARViewContainer(arServiceContainer: arServiceContainer)
                 .ignoresSafeArea()
 
-            if isUIVisible {
-                VStack(alignment: .leading, spacing: 12) {
-                    objectDetectionCard
-                    statusCard
-                    planeColorLegend
-                    featurePointControls(
-                        showFramePoints: $pointCloudService.showFrameFeaturePoints,
-                        showWorldMapPoints: $pointCloudService.showWorldMapFeaturePoints
-                    )
-
-                    if !planeState.floorDetected {
-                        instructionCard
-                    }
+            VStack(spacing: 0) {
+                HStack {
+                    Spacer()
+                    uiVisibilityButton
                 }
                 .padding(.horizontal, 16)
-                .padding(.top, 56)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                .transition(.opacity)
-            }
+                .padding(.top, 8)
 
-            uiVisibilityButton
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
-                .padding(24)
+                if isUIVisible {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 12) {
+                            objectDetectionCard
+                            roomSyncCard(
+                                remoteURL: $syncService.remoteURLString,
+                                autoFlushEnabled: $syncService.autoFlushEnabled,
+                                syncService: syncService
+                            )
+                            statusCard
+                            planeColorLegend
+                            featurePointControls(
+                                showFramePoints: $pointCloudService.showFrameFeaturePoints,
+                                showWorldMapPoints: $pointCloudService.showWorldMapFeaturePoints
+                            )
+
+                            if !planeState.floorDetected {
+                                instructionCard
+                            }
+                        }
+                        .padding(.horizontal, 16)
+                        .padding(.top, 8)
+                        .padding(.bottom, 24)
+                    }
+                    .transition(.opacity)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         }
         .animation(.easeInOut(duration: 0.2), value: isUIVisible)
     }
@@ -118,6 +136,81 @@ struct ContentView: View {
         .padding(16)
         .background(.ultraThinMaterial)
         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+
+    private func roomSyncCard(
+        remoteURL: Binding<String>,
+        autoFlushEnabled: Binding<Bool>,
+        syncService: RoomBatchSync
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                Circle()
+                    .fill(syncStatusColor(syncService))
+                    .frame(width: 10, height: 10)
+
+                Text("Room sync")
+                    .font(.headline)
+
+                if syncService.isSyncing {
+                    ProgressView()
+                        .controlSize(.small)
+                }
+            }
+
+            TextField("Remote URL", text: remoteURL)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .font(.caption.monospaced())
+
+            Toggle("Auto sync every \(Int(syncService.flushInterval))s", isOn: autoFlushEnabled)
+
+            HStack {
+                Button("Sync now") {
+                    Task {
+                        await arServiceContainer.roomBatchSync.flush(container: arServiceContainer)
+                    }
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(syncService.isSyncing)
+
+                Spacer()
+            }
+
+            if let lastSyncDate = syncService.lastSyncDate {
+                Text("Last sync: \(lastSyncDate.formatted(date: .omitted, time: .standard))")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            } else {
+                Text("Not synced yet")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            if let error = syncService.lastSyncError {
+                Text(error)
+                    .font(.caption)
+                    .foregroundStyle(.red)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(16)
+        .background(.ultraThinMaterial)
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+
+    private func syncStatusColor(_ syncService: RoomBatchSync) -> Color {
+        if syncService.isSyncing {
+            return .orange
+        }
+        if syncService.lastSyncError != nil {
+            return .red
+        }
+        if syncService.lastSyncDate != nil {
+            return .green
+        }
+        return .gray
     }
 
     private var statusCard: some View {

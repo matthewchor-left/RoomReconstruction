@@ -59,6 +59,10 @@ final class FeaturePointCloudService: NSObject {
         arView = nil
     }
 
+    func worldMapPointPositions(maxCount: Int = RoomBatchBuilder.worldMapPointCap) -> [SIMD3<Float>] {
+        Array(lastWorldMapPointPositions.prefix(maxCount))
+    }
+
     // MARK: - Scene setup
 
     private func installSceneNodes(in arView: ARView) {

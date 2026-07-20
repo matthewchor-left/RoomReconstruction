@@ -35,6 +35,14 @@ final class PlaneDetectionService: NSObject {
         arView = nil
     }
 
+    func allPlaneAnchors() -> [ARPlaneAnchor] {
+        Array(planeAnchors.values)
+    }
+
+    var selectedFloorAnchorID: UUID? {
+        selectedFloorID
+    }
+
     // MARK: - Incremental visualization
 
     private func handlePlaneAnchorUpdates(_ planes: [ARPlaneAnchor]) {
@@ -54,7 +62,8 @@ final class PlaneDetectionService: NSObject {
         for planeAnchor in planes {
             let isSelectedFloor = planeAnchor.identifier == newSelectedFloorID
             let color = PlaneVisualizationStyle.color(for: planeAnchor, isSelectedFloor: isSelectedFloor)
-            upsertPlaneEntity(for: planeAnchor, color: color, in: arView)
+            addPlaneEntityIfNeeded(for: planeAnchor, color: color, in: arView)
+            updatePlaneEntity(for: planeAnchor, color: color)
         }
 
         if newSelectedFloorID != previousSelectedFloorID {
@@ -111,7 +120,8 @@ final class PlaneDetectionService: NSObject {
         for planeAnchor in planeAnchors.values {
             let isSelectedFloor = planeAnchor.identifier == selectedFloorID
             let color = PlaneVisualizationStyle.color(for: planeAnchor, isSelectedFloor: isSelectedFloor)
-            upsertPlaneEntity(for: planeAnchor, color: color, in: arView)
+            addPlaneEntityIfNeeded(for: planeAnchor, color: color, in: arView)
+            updatePlaneEntity(for: planeAnchor, color: color)
         }
 
         purgeStalePlaneEntities(in: arView)
@@ -221,47 +231,54 @@ final class PlaneDetectionService: NSObject {
         planeEntities.removeAll()
     }
 
-    private func upsertPlaneEntity(
+    private func addPlaneEntityIfNeeded(
         for planeAnchor: ARPlaneAnchor,
         color: UIColor,
         in arView: ARView
     ) {
+        guard planeEntities[planeAnchor.identifier] == nil else { return }
         guard let meshResult = PlaneMeshFactory.meshResult(from: planeAnchor) else { return }
+
+        let placement = PlaneMeshFactory.modelPlacement(
+            for: planeAnchor,
+            usesGeometry: meshResult.usesGeometry
+        )
 
         var material = SimpleMaterial()
         material.color = .init(tint: color)
         material.roughness = 1.0
         material.metallic = 0.0
 
-        let mesh = meshResult.mesh
-        let usesGeometry = meshResult.usesGeometry
-        let extent = planeAnchor.planeExtent
+        let model = ModelEntity(mesh: meshResult.mesh, materials: [material])
+        model.position = placement.position
+        model.orientation = placement.orientation
 
-        if let existingAnchor = planeEntities[planeAnchor.identifier] {
-            existingAnchor.transform = Transform(matrix: planeAnchor.transform)
-
-            if let model = existingAnchor.children.first as? ModelEntity {
-                model.model = ModelComponent(mesh: mesh, materials: [material])
-                if usesGeometry {
-                    model.orientation = simd_quatf(angle: 0, axis: [0, 1, 0])
-                } else {
-                    model.orientation = simd_quatf(angle: extent.rotationOnYAxis, axis: [0, 1, 0])
-                }
-            }
-            return
-        }
-
-        let model = ModelEntity(mesh: mesh, materials: [material])
-        if usesGeometry {
-            model.orientation = simd_quatf(angle: 0, axis: [0, 1, 0])
-        } else {
-            model.orientation = simd_quatf(angle: extent.rotationOnYAxis, axis: [0, 1, 0])
-        }
-
-        let anchorEntity = AnchorEntity(world: planeAnchor.transform)
+        let anchorEntity = AnchorEntity(anchor: planeAnchor)
         anchorEntity.addChild(model)
         arView.scene.addAnchor(anchorEntity)
         planeEntities[planeAnchor.identifier] = anchorEntity
+    }
+
+    private func updatePlaneEntity(for planeAnchor: ARPlaneAnchor, color: UIColor) {
+        guard let meshResult = PlaneMeshFactory.meshResult(from: planeAnchor),
+              let anchorEntity = planeEntities[planeAnchor.identifier],
+              let model = anchorEntity.children.first as? ModelEntity else {
+            return
+        }
+
+        let placement = PlaneMeshFactory.modelPlacement(
+            for: planeAnchor,
+            usesGeometry: meshResult.usesGeometry
+        )
+
+        var material = SimpleMaterial()
+        material.color = .init(tint: color)
+        material.roughness = 1.0
+        material.metallic = 0.0
+
+        model.position = placement.position
+        model.orientation = placement.orientation
+        model.model = ModelComponent(mesh: meshResult.mesh, materials: [material])
     }
 
     private func updatePlaneMaterial(for planeID: UUID, color: UIColor) {
@@ -340,7 +357,7 @@ extension PlaneDetectionService: ARSessionDelegate {
     }
 
     func session(_ session: ARSession, didRemove anchors: [ARAnchor]) {
-        let removedIDs = anchors.map(\.identifier)
+        let removedIDs = anchors.compactMap { $0 as? ARPlaneAnchor }.map(\.identifier)
         guard !removedIDs.isEmpty else { return }
 
         MainThread.perform {
