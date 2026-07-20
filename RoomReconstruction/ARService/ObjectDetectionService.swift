@@ -43,10 +43,16 @@ final class ObjectDetectionService: NSObject {
     private func loadReferenceObjectIfNeeded() {
         do {
             referenceObject = try PlaygroundReferenceObject.load()
+            let model = ReferenceObjectModelInfo(
+                name: referenceObject?.name ?? PlaygroundReferenceObject.resourceName,
+                center: referenceObject!.center,
+                extent: referenceObject!.extent
+            )
             state = ObjectDetectionState(
                 statusText: "Point camera at the scanned playground object",
                 isDetected: false,
                 isReferenceObjectLoaded: true,
+                referenceModel: model,
                 detectedObject: nil
             )
         } catch {
@@ -55,6 +61,7 @@ final class ObjectDetectionService: NSObject {
                 statusText: error.localizedDescription,
                 isDetected: false,
                 isReferenceObjectLoaded: false,
+                referenceModel: nil,
                 detectedObject: nil
             )
         }
@@ -100,6 +107,7 @@ final class ObjectDetectionService: NSObject {
                 statusText: searchingStatusText,
                 isDetected: false,
                 isReferenceObjectLoaded: state.isReferenceObjectLoaded,
+                referenceModel: state.referenceModel,
                 detectedObject: nil
             )
         }
@@ -169,10 +177,12 @@ final class ObjectDetectionService: NSObject {
                 : "Object lost — point camera back at the playground object",
             isDetected: true,
             isReferenceObjectLoaded: true,
+            referenceModel: state.referenceModel,
             detectedObject: DetectedObjectInfo(
                 id: objectAnchor.identifier,
                 name: name,
                 transform: objectAnchor.transform,
+                center: referenceObject.center,
                 extent: referenceObject.extent,
                 isTracked: isTracked
             )
@@ -237,6 +247,7 @@ extension ObjectDetectionService: ARSessionDelegate {
                 statusText: "Object detection failed: \(error.localizedDescription)",
                 isDetected: false,
                 isReferenceObjectLoaded: self.referenceObject != nil,
+                referenceModel: self.state.referenceModel,
                 detectedObject: nil
             )
         }
@@ -248,6 +259,7 @@ extension ObjectDetectionService: ARSessionDelegate {
                 statusText: "AR session interrupted",
                 isDetected: false,
                 isReferenceObjectLoaded: self.referenceObject != nil,
+                referenceModel: self.state.referenceModel,
                 detectedObject: nil
             )
         }
@@ -260,6 +272,7 @@ extension ObjectDetectionService: ARSessionDelegate {
                     statusText: self.searchingStatusText,
                     isDetected: false,
                     isReferenceObjectLoaded: self.referenceObject != nil,
+                    referenceModel: self.state.referenceModel,
                     detectedObject: nil
                 )
             }

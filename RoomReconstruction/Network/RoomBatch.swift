@@ -127,7 +127,12 @@ struct PlaygroundSnapshot: Codable, Equatable {
     let detected: Bool
     let tracked: Bool?
     let name: String?
+    /// Anchor origin in world space (translation column of `transform` when detected).
     let position: [Float]?
+    /// Column-major 4×4 anchor transform in world space (when detected).
+    let transform: [Float]?
+    /// Reference-object bounding-box center in anchor-local space.
+    let center: [Float]?
     let extent: [Float]?
     let error: String?
 }
@@ -189,18 +194,24 @@ enum RoomBatchBuilder {
                 tracked: nil,
                 name: nil,
                 position: nil,
+                transform: nil,
+                center: nil,
                 extent: nil,
                 error: "reference_object_not_loaded"
             )
         }
 
+        let model = state.referenceModel
+
         guard let object = state.detectedObject else {
             return PlaygroundSnapshot(
                 detected: false,
                 tracked: false,
-                name: PlaygroundReferenceObject.resourceName,
+                name: model?.name ?? PlaygroundReferenceObject.resourceName,
                 position: nil,
-                extent: nil,
+                transform: nil,
+                center: model.map { [$0.center.x, $0.center.y, $0.center.z] },
+                extent: model.map { [$0.extent.x, $0.extent.y, $0.extent.z] },
                 error: nil
             )
         }
@@ -211,6 +222,8 @@ enum RoomBatchBuilder {
             tracked: object.isTracked,
             name: object.name,
             position: [position.x, position.y, position.z],
+            transform: matrixArray(object.transform),
+            center: [object.center.x, object.center.y, object.center.z],
             extent: [object.extent.x, object.extent.y, object.extent.z],
             error: nil
         )

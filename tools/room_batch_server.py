@@ -382,22 +382,36 @@ def _plane_extent_corners_world(plane: dict[str, Any]) -> list[list[float]]:
 def _playground_corners(playground: dict[str, Any]) -> list[list[float]] | None:
     if not playground.get("detected"):
         return None
-    position = playground.get("position")
     extent = playground.get("extent")
-    if not position or not extent:
+    if not extent:
+        return None
+
+    center = playground.get("center") or [0.0, 0.0, 0.0]
+    cx, cy, cz = center[0], center[1], center[2]
+    hx, hy, hz = extent[0] * 0.5, extent[1] * 0.5, extent[2] * 0.5
+    local_corners = [
+        [cx - hx, cy - hy, cz - hz],
+        [cx + hx, cy - hy, cz - hz],
+        [cx + hx, cy + hy, cz - hz],
+        [cx - hx, cy + hy, cz - hz],
+        [cx - hx, cy - hy, cz + hz],
+        [cx + hx, cy - hy, cz + hz],
+        [cx + hx, cy + hy, cz + hz],
+        [cx - hx, cy + hy, cz + hz],
+    ]
+
+    transform = playground.get("transform")
+    if isinstance(transform, list) and len(transform) == 16:
+        return [_transform_point_col_major(transform, corner) for corner in local_corners]
+
+    position = playground.get("position")
+    if not position:
         return None
 
     px, py, pz = position
-    hx, hy, hz = (extent[0] * 0.5, extent[1] * 0.5, extent[2] * 0.5)
     return [
-        [px - hx, py - hy, pz - hz],
-        [px + hx, py - hy, pz - hz],
-        [px + hx, py + hy, pz - hz],
-        [px - hx, py + hy, pz - hz],
-        [px - hx, py - hy, pz + hz],
-        [px + hx, py - hy, pz + hz],
-        [px + hx, py + hy, pz + hz],
-        [px - hx, py + hy, pz + hz],
+        [px + corner[0], py + corner[1], pz + corner[2]]
+        for corner in local_corners
     ]
 
 
