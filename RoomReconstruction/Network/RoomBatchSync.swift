@@ -11,7 +11,7 @@ import Observation
 final class RoomBatchSync {
 
     static let defaultRemoteURL = "http://10.1.3.59:9527/api/v1/room"
-    static let defaultFlushInterval: TimeInterval = 8
+    static let defaultFlushInterval: TimeInterval = 1
 
     var remoteURLString = defaultRemoteURL
     var autoFlushEnabled = true

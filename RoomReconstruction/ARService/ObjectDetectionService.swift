@@ -146,22 +146,16 @@ final class ObjectDetectionService: NSObject {
         let extent = referenceObject.extent
         let center = referenceObject.center
 
-        let fillMesh = MeshResource.generateBox(
-            width: extent.x,
-            height: extent.y,
-            depth: extent.z
+        let border = ObjectBoundingBoxFactory.makeWireframeBox(
+            center: center,
+            extent: extent,
+            color: .systemOrange
         )
-        var fillMaterial = UnlitMaterial()
-        fillMaterial.color = .init(tint: UIColor.systemOrange.withAlphaComponent(0.28))
-
-        let fill = ModelEntity(mesh: fillMesh, materials: [fillMaterial])
-        fill.position = center
-
         let originAxes = ObjectAxisFactory.makeOriginAxes(extent: extent)
 
         let anchorEntity = AnchorEntity(anchor: objectAnchor)
         anchorEntity.isEnabled = false
-        anchorEntity.addChild(fill)
+        anchorEntity.addChild(border)
         anchorEntity.addChild(originAxes)
         arView.scene.addAnchor(anchorEntity)
         objectEntities[objectAnchor.identifier] = anchorEntity

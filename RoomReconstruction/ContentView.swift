@@ -257,7 +257,7 @@ struct ContentView: View {
             Text("Colors")
                 .font(.subheadline.weight(.semibold))
 
-            legendRow(color: .orange, label: "Detected object bounding box")
+            legendRow(color: .orange, label: "Detected object border")
             legendRow(color: .red, label: "Origin +X axis")
             legendRow(color: .green, label: "Origin +Y axis")
             legendRow(color: .blue, label: "Origin +Z axis")
