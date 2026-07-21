@@ -60,7 +60,7 @@ final class ARServiceContainer {
     }
 
     func makeRoomBatch() -> RoomBatch {
-        let trackingState = sessionService.session?.currentFrame?.camera.trackingState
+        let camera = sessionService.session?.currentFrame?.camera
         syncSequence += 1
         return RoomBatchBuilder.make(
             sessionId: syncSessionId,
@@ -71,7 +71,8 @@ final class ARServiceContainer {
             objectState: objectDetection.state,
             framePoints: featurePointCloud.framePointPositions(),
             worldMappingStatus: featurePointCloud.worldMappingStatus,
-            trackingState: trackingState
+            trackingState: camera?.trackingState,
+            camera: camera
         )
     }
 }

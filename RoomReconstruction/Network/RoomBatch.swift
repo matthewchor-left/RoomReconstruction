@@ -12,6 +12,8 @@ struct RoomBatch: Codable, Equatable {
     let sessionId: String
     let sequence: Int
     let session: SessionSnapshot
+    /// Current iPhone pose in ARKit world coordinates, if an AR frame is available.
+    let phone: PhoneSnapshot?
     let framePoints: [[Float]]
     let planes: [PlaneSnapshot]
     let objects: ObjectsSnapshot
@@ -21,6 +23,15 @@ struct RoomBatch: Codable, Equatable {
 struct SessionSnapshot: Codable, Equatable {
     let trackingState: String
     let worldMappingStatus: String
+}
+
+struct PhoneSnapshot: Codable, Equatable {
+    /// Camera origin in ARKit world coordinates, in meters.
+    let position: [Float]
+    /// Camera orientation in ARKit world coordinates as `[x, y, z, w]`.
+    let orientation: [Float]
+    /// Column-major 4×4 camera-to-world transform.
+    let transform: [Float]
 }
 
 struct PointOp: Codable, Equatable {
@@ -139,7 +150,7 @@ struct PlaygroundSnapshot: Codable, Equatable {
 
 enum RoomBatchBuilder {
 
-    static let protocolVersion = 2
+    static let protocolVersion = 3
 
     static func make(
         sessionId: UUID,
@@ -150,7 +161,8 @@ enum RoomBatchBuilder {
         objectState: ObjectDetectionState,
         framePoints: [SIMD3<Float>],
         worldMappingStatus: ARFrame.WorldMappingStatus,
-        trackingState: ARCamera.TrackingState?
+        trackingState: ARCamera.TrackingState?,
+        camera: ARCamera?
     ) -> RoomBatch {
         RoomBatch(
             protocolVersion: protocolVersion,
@@ -161,6 +173,7 @@ enum RoomBatchBuilder {
                 trackingState: trackingStateLabel(trackingState),
                 worldMappingStatus: worldMappingStatusLabel(worldMappingStatus)
             ),
+            phone: camera.map(phoneSnapshot(from:)),
             framePoints: framePoints.map { [$0.x, $0.y, $0.z] },
             planes: planeAnchors.map { plane in
                 let position = plane.transform.columns.3
@@ -226,6 +239,23 @@ enum RoomBatchBuilder {
             center: [object.center.x, object.center.y, object.center.z],
             extent: [object.extent.x, object.extent.y, object.extent.z],
             error: nil
+        )
+    }
+
+    private static func phoneSnapshot(from camera: ARCamera) -> PhoneSnapshot {
+        let transform = camera.transform
+        let position = transform.columns.3
+        let rotation = simd_float3x3(columns: (
+            SIMD3(transform.columns.0.x, transform.columns.0.y, transform.columns.0.z),
+            SIMD3(transform.columns.1.x, transform.columns.1.y, transform.columns.1.z),
+            SIMD3(transform.columns.2.x, transform.columns.2.y, transform.columns.2.z)
+        ))
+        let orientation = simd_quatf(rotation).vector
+
+        return PhoneSnapshot(
+            position: [position.x, position.y, position.z],
+            orientation: [orientation.x, orientation.y, orientation.z, orientation.w],
+            transform: matrixArray(transform)
         )
     }
 
