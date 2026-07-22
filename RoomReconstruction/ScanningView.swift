@@ -21,6 +21,10 @@ struct ScanningView: View {
         arServiceContainer.featurePointCloud
     }
 
+    private var playingAreaCapture: PlayingAreaCaptureService {
+        arServiceContainer.playingAreaCapture
+    }
+
     private var objectState: ObjectDetectionState {
         arServiceContainer.objectDetection.state
     }
@@ -59,6 +63,7 @@ struct ScanningView: View {
                             objectDetectionCard
                             imageTrackingCard
                             statusCard
+                            playingAreaCard
                             planeColorLegend
                             featurePointControls(
                                 showFramePoints: $pointCloudService.showFrameFeaturePoints,
@@ -312,6 +317,80 @@ struct ScanningView: View {
         .padding(16)
         .background(.ultraThinMaterial)
         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+
+    private var playingAreaCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                Circle()
+                    .fill(playingAreaColor)
+                    .frame(width: 10, height: 10)
+
+                Text("Playing area")
+                    .font(.headline)
+            }
+
+            Text(playingAreaCapture.statusText)
+                .font(.subheadline)
+                .fixedSize(horizontal: false, vertical: true)
+
+            if playingAreaCapture.state != .idle {
+                Text("\(playingAreaCapture.vertices.count) boundary points")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            HStack {
+                switch playingAreaCapture.state {
+                case .idle:
+                    Button("Start") {
+                        if let floor = planeState.selectedFloor {
+                            playingAreaCapture.start(floor: floor)
+                        }
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(!planeState.floorDetected || planeState.selectedFloor == nil)
+                case .capturing:
+                    Button("Stop") {
+                        playingAreaCapture.stop()
+                    }
+                    .buttonStyle(.borderedProminent)
+
+                    Button("Cancel", role: .destructive) {
+                        playingAreaCapture.cancel()
+                    }
+                    .buttonStyle(.bordered)
+                case .completed:
+                    Button("Reset") {
+                        playingAreaCapture.reset()
+                    }
+                    .buttonStyle(.bordered)
+                }
+
+                Spacer()
+            }
+
+            if !planeState.floorDetected && playingAreaCapture.state == .idle {
+                Text("A confirmed floor is required before recording.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(16)
+        .background(.ultraThinMaterial)
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+
+    private var playingAreaColor: Color {
+        switch playingAreaCapture.state {
+        case .idle:
+            return planeState.floorDetected ? .gray : .orange
+        case .capturing:
+            return .red
+        case .completed:
+            return .mint
+        }
     }
 
     private var planeColorLegend: some View {

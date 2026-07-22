@@ -49,6 +49,22 @@ enum ObjectBoundingBoxFactory {
         return root
     }
 
+    static func makePolyline(
+        points: [SIMD3<Float>],
+        isClosed: Bool,
+        thickness: Float = 0.015,
+        color: UIColor = .systemMint
+    ) -> Entity {
+        let root = Entity()
+        for (start, end) in zip(points, points.dropFirst()) {
+            root.addChild(edgeEntity(from: start, to: end, thickness: thickness, color: color))
+        }
+        if isClosed, let start = points.first, let end = points.last {
+            root.addChild(edgeEntity(from: end, to: start, thickness: thickness, color: color))
+        }
+        return root
+    }
+
     private static func edgeEntity(
         from start: SIMD3<Float>,
         to end: SIMD3<Float>,

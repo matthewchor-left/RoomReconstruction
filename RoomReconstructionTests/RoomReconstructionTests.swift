@@ -90,6 +90,96 @@ final class RoomReconstructionTests: XCTestCase {
         XCTAssertTrue(queue.drain().isEmpty)
     }
 
+    func testFloorProjectionProjectsCameraPositionOntoFloor() throws {
+        let floor = FloorPlaneInfo(
+            id: UUID(),
+            transform: matrix(origin: [0, 2, 0]),
+            width: 4,
+            depth: 4,
+            height: 2,
+            classificationLabel: "Floor"
+        )
+
+        let projected = try XCTUnwrap(FloorPlaneProjection(floor: floor)).project([1, 10, 3])
+
+        XCTAssertEqual(projected, [1, 2, 3])
+    }
+
+    func testFloorProjectionSupportsTiltedFloorPlane() throws {
+        let transform = simd_float4x4(columns: (
+            SIMD4(0, 1, 0, 0),
+            SIMD4(-1, 0, 0, 0),
+            SIMD4(0, 0, 1, 0),
+            SIMD4(0, 0, 0, 1)
+        ))
+        let floor = FloorPlaneInfo(
+            id: UUID(),
+            transform: transform,
+            width: 4,
+            depth: 4,
+            height: 0,
+            classificationLabel: "Floor"
+        )
+
+        let projected = try XCTUnwrap(FloorPlaneProjection(floor: floor)).project([5, 2, 3])
+
+        XCTAssertEqual(projected, [0, 2, 3])
+    }
+
+    func testFloorProjectionReappliesRawTrajectoryAfterFloorRefinement() throws {
+        let initial = try XCTUnwrap(FloorPlaneProjection(floor: FloorPlaneInfo(
+            id: UUID(),
+            transform: matrix(origin: [0, 0, 0]),
+            width: 4,
+            depth: 4,
+            height: 0,
+            classificationLabel: "Floor"
+        )))
+        let refined = try XCTUnwrap(FloorPlaneProjection(floor: FloorPlaneInfo(
+            id: UUID(),
+            transform: matrix(origin: [0, 1, 0]),
+            width: 4,
+            depth: 4,
+            height: 1,
+            classificationLabel: "Floor"
+        )))
+        let trajectory: [SIMD3<Float>] = [[0, 2, 0], [1, 3, 1], [2, 4, 2]]
+
+        XCTAssertEqual(initial.project(trajectory), [[0, 0, 0], [1, 0, 1], [2, 0, 2]])
+        XCTAssertEqual(refined.project(trajectory), [[0, 1, 0], [1, 1, 1], [2, 1, 2]])
+    }
+
+    func testPlayingAreaGeometryFiltersNearbySamplesAndRequiresThreeVertices() {
+        let start = SIMD3<Float>(0, 0, 0)
+        XCTAssertFalse(PlayingAreaGeometry.shouldAppend([0.05, 0, 0], to: [start]))
+        XCTAssertTrue(PlayingAreaGeometry.shouldAppend([0.1, 0, 0], to: [start]))
+        XCTAssertFalse(PlayingAreaGeometry.isValidClosedPolygon([start, [1, 0, 0]]))
+        XCTAssertTrue(PlayingAreaGeometry.isValidClosedPolygon([start, [1, 0, 0], [0, 0, 1]]))
+    }
+
+    func testPlayingAreaCaptureStartsAndCancelsWithoutARView() {
+        let service = PlayingAreaCaptureService()
+        let floor = FloorPlaneInfo(
+            id: UUID(),
+            transform: matrix(origin: .zero),
+            width: 4,
+            depth: 4,
+            height: 0,
+            classificationLabel: "Floor"
+        )
+
+        service.start(floor: floor)
+
+        XCTAssertEqual(service.snapshot.state, .capturing)
+        XCTAssertEqual(service.snapshot.floorPlaneID, floor.id.uuidString)
+        XCTAssertTrue(service.snapshot.vertices.isEmpty)
+
+        service.cancel()
+
+        XCTAssertEqual(service.snapshot.state, .idle)
+        XCTAssertNil(service.snapshot.floorPlaneID)
+    }
+
     private func plane(id: String, width: Float = 1) -> PlaneSnapshot {
         PlaneSnapshot(
             id: id,
@@ -102,6 +192,17 @@ final class RoomReconstructionTests: XCTestCase {
             extent: PlaneExtentSnapshot(width: width, depth: 1),
             geometry: nil,
             isSelectedFloor: true
+        )
+    }
+
+    private func matrix(origin: SIMD3<Float>) -> simd_float4x4 {
+        simd_float4x4(
+            columns: (
+                SIMD4(1, 0, 0, 0),
+                SIMD4(0, 1, 0, 0),
+                SIMD4(0, 0, 1, 0),
+                SIMD4(origin.x, origin.y, origin.z, 1)
+            )
         )
     }
 }

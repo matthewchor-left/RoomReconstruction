@@ -17,6 +17,7 @@ final class PlaneDetectionService: NSObject {
 
     private weak var arView: ARView?
     private weak var planeSyncQueue: PlaneSyncQueue?
+    var onSelectedFloorChanged: ((FloorPlaneInfo?) -> Void)?
 
     private var planeAnchors: [UUID: ARPlaneAnchor] = [:]
     private var planeEntities: [UUID: AnchorEntity] = [:]
@@ -34,6 +35,7 @@ final class PlaneDetectionService: NSObject {
         planeAnchors.removeAll()
         selectedFloorID = nil
         state = .scanning
+        onSelectedFloorChanged?(nil)
         planeSyncQueue?.reset()
         planeSyncQueue = nil
         arView = nil
@@ -191,6 +193,8 @@ final class PlaneDetectionService: NSObject {
                 selectedFloor: nil
             )
         }
+
+        onSelectedFloorChanged?(state.selectedFloor)
     }
 
     private func updateConfirmedFloorState(with floor: ARPlaneAnchor) {

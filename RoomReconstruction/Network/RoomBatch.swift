@@ -16,6 +16,7 @@ struct RoomBatch: Codable, Equatable {
     let phone: PhoneSnapshot?
     let framePoints: [[Float]]
     let planeOps: [PlaneOp]
+    let playingArea: PlayingAreaSnapshot
     let objects: ObjectsSnapshot
     let pointOps: [PointOp]
 }
@@ -32,6 +33,12 @@ struct PhoneSnapshot: Codable, Equatable {
     let orientation: [Float]
     /// Column-major 4×4 camera-to-world transform.
     let transform: [Float]
+}
+
+struct PlayingAreaSnapshot: Codable, Equatable {
+    let state: PlayingAreaCaptureState
+    let floorPlaneID: String?
+    let vertices: [[Float]]
 }
 
 struct PointOp: Codable, Equatable {
@@ -65,6 +72,8 @@ struct RoomBatchSyncLog: Equatable {
     let planeOpCount: Int
     let planeUpsertCount: Int
     let planeRemoveCount: Int
+    let playingAreaState: PlayingAreaCaptureState
+    let playingAreaVertexCount: Int
     let playgroundDetected: Bool
     let totalSentWorldPointCount: Int
 
@@ -106,6 +115,8 @@ struct RoomBatchSyncLog: Equatable {
             planeOpCount: batch.planeOps.count,
             planeUpsertCount: planeUpsertCount,
             planeRemoveCount: planeRemoveCount,
+            playingAreaState: batch.playingArea.state,
+            playingAreaVertexCount: batch.playingArea.vertices.count,
             playgroundDetected: batch.objects.playground.detected,
             totalSentWorldPointCount: totalSentWorldPointCount
         )
@@ -116,6 +127,7 @@ struct RoomBatchSyncLog: Equatable {
             + "tracking=\(trackingState) mapping=\(worldMappingStatus) "
             + "pointOps=\(pointOpCount) +\(addPointCount)/-\(removePointCount) "
             + "framePoints=\(framePointCount) planeOps=\(planeOpCount) +\(planeUpsertCount)/-\(planeRemoveCount) "
+            + "playingArea=\(playingAreaState.rawValue):\(playingAreaVertexCount) "
             + "totalSentWorldPoints=\(totalSentWorldPointCount) "
             + "playground_detected=\(playgroundDetected)"
     }
@@ -239,6 +251,7 @@ enum RoomBatchBuilder {
         sequence: Int,
         pointOps: [PointOp],
         planeOps: [PlaneOp],
+        playingArea: PlayingAreaSnapshot,
         objectState: ObjectDetectionState,
         framePoints: [SIMD3<Float>],
         worldMappingStatus: ARFrame.WorldMappingStatus,
@@ -257,6 +270,7 @@ enum RoomBatchBuilder {
             phone: camera.map(phoneSnapshot(from:)),
             framePoints: framePoints.map { [$0.x, $0.y, $0.z] },
             planeOps: planeOps,
+            playingArea: playingArea,
             objects: ObjectsSnapshot(
                 playground: playgroundSnapshot(from: objectState)
             ),

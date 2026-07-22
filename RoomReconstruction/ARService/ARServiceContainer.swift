@@ -12,6 +12,7 @@ import RealityKit
 final class ARServiceContainer {
 
     let planeDetection = PlaneDetectionService()
+    let playingAreaCapture = PlayingAreaCaptureService()
     let featurePointCloud = FeaturePointCloudService()
     let objectDetection = ObjectDetectionService()
     let imageTracking = ImageTrackingService()
@@ -35,12 +36,17 @@ final class ARServiceContainer {
         featurePointCloud.resetPointSyncState()
 
         planeDetection.bind(arView: arView, planeSyncQueue: planeSyncQueue)
+        playingAreaCapture.bind(arView: arView)
+        planeDetection.onSelectedFloorChanged = { [weak playingAreaCapture] floor in
+            playingAreaCapture?.reconcileFloor(floor)
+        }
         featurePointCloud.bind(arView: arView, session: session, pointSyncQueue: pointSyncQueue)
         objectDetection.bind(arView: arView)
         imageTracking.bind(arView: arView)
 
         delegateMultiplexer.setHandlers([
             planeDetection,
+            playingAreaCapture,
             featurePointCloud,
             objectDetection,
             imageTracking
@@ -61,7 +67,9 @@ final class ARServiceContainer {
         pointSyncQueue.reset()
         planeSyncQueue.reset()
         syncSessionId = UUID()
+        planeDetection.onSelectedFloorChanged = nil
         planeDetection.unbind()
+        playingAreaCapture.unbind()
         featurePointCloud.unbind()
         objectDetection.unbind()
         imageTracking.unbind()
@@ -77,6 +85,7 @@ final class ARServiceContainer {
             sequence: syncSequence,
             pointOps: pointSyncQueue.drain(),
             planeOps: planeSyncQueue.drain(),
+            playingArea: playingAreaCapture.snapshot,
             objectState: objectDetection.state,
             framePoints: featurePointCloud.framePointPositions(),
             worldMappingStatus: featurePointCloud.worldMappingStatus,
