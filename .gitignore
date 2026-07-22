@@ -1,0 +1,13 @@
+# Xcode build products and local workspace state
+build/
+DerivedData/
+.build-products/
+.build-objects/
+.test-derived-data/
+
+# Per-user Xcode settings
+xcuserdata/
+*.xcuserstate
+
+# macOS metadata
+.DS_Store
