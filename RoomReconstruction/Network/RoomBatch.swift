@@ -15,7 +15,7 @@ struct RoomBatch: Codable, Equatable {
     /// Current iPhone pose in ARKit world coordinates, if an AR frame is available.
     let phone: PhoneSnapshot?
     let framePoints: [[Float]]
-    let planes: [PlaneSnapshot]
+    let planeOps: [PlaneOp]
     let objects: ObjectsSnapshot
     let pointOps: [PointOp]
 }
@@ -62,19 +62,33 @@ struct RoomBatchSyncLog: Equatable {
     let addPointCount: Int
     let removePointCount: Int
     let framePointCount: Int
-    let planeCount: Int
+    let planeOpCount: Int
+    let planeUpsertCount: Int
+    let planeRemoveCount: Int
     let playgroundDetected: Bool
     let totalSentWorldPointCount: Int
 
     static func make(from batch: RoomBatch, totalSentWorldPointCount: Int) -> RoomBatchSyncLog {
         var addPointCount = 0
         var removePointCount = 0
+        var planeUpsertCount = 0
+        var planeRemoveCount = 0
         for op in batch.pointOps {
             switch op.kind {
             case "addPoints":
                 addPointCount += op.points?.count ?? 0
             case "removePoints":
                 removePointCount += op.ids?.count ?? 0
+            default:
+                break
+            }
+        }
+        for op in batch.planeOps {
+            switch op.kind {
+            case "upsertPlanes":
+                planeUpsertCount += op.planes?.count ?? 0
+            case "removePlanes":
+                planeRemoveCount += op.ids?.count ?? 0
             default:
                 break
             }
@@ -89,7 +103,9 @@ struct RoomBatchSyncLog: Equatable {
             addPointCount: addPointCount,
             removePointCount: removePointCount,
             framePointCount: batch.framePoints.count,
-            planeCount: batch.planes.count,
+            planeOpCount: batch.planeOps.count,
+            planeUpsertCount: planeUpsertCount,
+            planeRemoveCount: planeRemoveCount,
             playgroundDetected: batch.objects.playground.detected,
             totalSentWorldPointCount: totalSentWorldPointCount
         )
@@ -99,7 +115,7 @@ struct RoomBatchSyncLog: Equatable {
         "v=\(RoomBatchBuilder.protocolVersion) seq=\(sequence) session=\(sessionId) "
             + "tracking=\(trackingState) mapping=\(worldMappingStatus) "
             + "pointOps=\(pointOpCount) +\(addPointCount)/-\(removePointCount) "
-            + "framePoints=\(framePointCount) planes=\(planeCount) "
+            + "framePoints=\(framePointCount) planeOps=\(planeOpCount) +\(planeUpsertCount)/-\(planeRemoveCount) "
             + "totalSentWorldPoints=\(totalSentWorldPointCount) "
             + "playground_detected=\(playgroundDetected)"
     }
@@ -118,11 +134,77 @@ struct PlaneSnapshot: Codable, Equatable, Identifiable {
     /// `ARPlaneAnchor.geometry` mesh in anchor-local space (when available).
     let geometry: PlaneGeometrySnapshot?
     let isSelectedFloor: Bool
+
+    static func make(from plane: ARPlaneAnchor, isSelectedFloor: Bool) -> PlaneSnapshot {
+        let position = plane.transform.columns.3
+        let extent = plane.planeExtent
+        let center = plane.center
+        return PlaneSnapshot(
+            id: plane.identifier.uuidString,
+            alignment: alignmentLabel(plane.alignment),
+            classification: PlaneVisualizationStyle.label(for: plane),
+            position: [position.x, position.y, position.z],
+            center: [center.x, center.y, center.z],
+            rotationOnYAxis: extent.rotationOnYAxis,
+            transform: matrixArray(plane.transform),
+            extent: PlaneExtentSnapshot(width: extent.width, depth: extent.height),
+            geometry: geometrySnapshot(from: plane),
+            isSelectedFloor: isSelectedFloor
+        )
+    }
+
+    private static func alignmentLabel(_ alignment: ARPlaneAnchor.Alignment) -> String {
+        switch alignment {
+        case .horizontal:
+            return "horizontal"
+        case .vertical:
+            return "vertical"
+        @unknown default:
+            return "unknown"
+        }
+    }
+
+    private static func matrixArray(_ matrix: simd_float4x4) -> [Float] {
+        [
+            matrix.columns.0.x, matrix.columns.0.y, matrix.columns.0.z, matrix.columns.0.w,
+            matrix.columns.1.x, matrix.columns.1.y, matrix.columns.1.z, matrix.columns.1.w,
+            matrix.columns.2.x, matrix.columns.2.y, matrix.columns.2.z, matrix.columns.2.w,
+            matrix.columns.3.x, matrix.columns.3.y, matrix.columns.3.z, matrix.columns.3.w
+        ]
+    }
+
+    private static func geometrySnapshot(from plane: ARPlaneAnchor) -> PlaneGeometrySnapshot? {
+        let geometry = plane.geometry
+        guard geometry.vertices.count >= 3, geometry.triangleIndices.count >= 3 else {
+            return nil
+        }
+
+        return PlaneGeometrySnapshot(
+            vertices: geometry.vertices.map { vertex in
+                [vertex.x, vertex.y, vertex.z]
+            },
+            triangleIndices: geometry.triangleIndices.map { Int($0) }
+        )
+    }
 }
 
 struct PlaneGeometrySnapshot: Codable, Equatable {
     let vertices: [[Float]]
     let triangleIndices: [Int]
+}
+
+struct PlaneOp: Codable, Equatable {
+    let kind: String
+    let planes: [PlaneSnapshot]?
+    let ids: [String]?
+
+    static func upsert(_ planes: [PlaneSnapshot]) -> PlaneOp {
+        PlaneOp(kind: "upsertPlanes", planes: planes, ids: nil)
+    }
+
+    static func remove(_ ids: [String]) -> PlaneOp {
+        PlaneOp(kind: "removePlanes", planes: nil, ids: ids)
+    }
 }
 
 struct PlaneExtentSnapshot: Codable, Equatable {
@@ -150,14 +232,13 @@ struct PlaygroundSnapshot: Codable, Equatable {
 
 enum RoomBatchBuilder {
 
-    static let protocolVersion = 3
+    static let protocolVersion = 4
 
     static func make(
         sessionId: UUID,
         sequence: Int,
         pointOps: [PointOp],
-        planeAnchors: [ARPlaneAnchor],
-        selectedFloorID: UUID?,
+        planeOps: [PlaneOp],
         objectState: ObjectDetectionState,
         framePoints: [SIMD3<Float>],
         worldMappingStatus: ARFrame.WorldMappingStatus,
@@ -175,24 +256,7 @@ enum RoomBatchBuilder {
             ),
             phone: camera.map(phoneSnapshot(from:)),
             framePoints: framePoints.map { [$0.x, $0.y, $0.z] },
-            planes: planeAnchors.map { plane in
-                let position = plane.transform.columns.3
-                let extent = plane.planeExtent
-                let center = plane.center
-                let isSelectedFloor = plane.identifier == selectedFloorID
-                return PlaneSnapshot(
-                    id: plane.identifier.uuidString,
-                    alignment: alignmentLabel(plane.alignment),
-                    classification: PlaneVisualizationStyle.label(for: plane),
-                    position: [position.x, position.y, position.z],
-                    center: [center.x, center.y, center.z],
-                    rotationOnYAxis: extent.rotationOnYAxis,
-                    transform: matrixArray(plane.transform),
-                    extent: PlaneExtentSnapshot(width: extent.width, depth: extent.height),
-                    geometry: geometrySnapshot(from: plane),
-                    isSelectedFloor: isSelectedFloor
-                )
-            },
+            planeOps: planeOps,
             objects: ObjectsSnapshot(
                 playground: playgroundSnapshot(from: objectState)
             ),
@@ -286,17 +350,6 @@ enum RoomBatchBuilder {
         WorldMappingStatusLabel.protocolValue(status)
     }
 
-    private static func alignmentLabel(_ alignment: ARPlaneAnchor.Alignment) -> String {
-        switch alignment {
-        case .horizontal:
-            return "horizontal"
-        case .vertical:
-            return "vertical"
-        @unknown default:
-            return "unknown"
-        }
-    }
-
     private static func matrixArray(_ matrix: simd_float4x4) -> [Float] {
         [
             matrix.columns.0.x, matrix.columns.0.y, matrix.columns.0.z, matrix.columns.0.w,
@@ -306,17 +359,4 @@ enum RoomBatchBuilder {
         ]
     }
 
-    private static func geometrySnapshot(from plane: ARPlaneAnchor) -> PlaneGeometrySnapshot? {
-        let geometry = plane.geometry
-        guard geometry.vertices.count >= 3, geometry.triangleIndices.count >= 3 else {
-            return nil
-        }
-
-        return PlaneGeometrySnapshot(
-            vertices: geometry.vertices.map { vertex in
-                [vertex.x, vertex.y, vertex.z]
-            },
-            triangleIndices: geometry.triangleIndices.map { Int($0) }
-        )
-    }
 }

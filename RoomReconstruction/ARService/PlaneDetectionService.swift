@@ -16,6 +16,7 @@ final class PlaneDetectionService: NSObject {
     private(set) var state = PlaneDetectionState.scanning
 
     private weak var arView: ARView?
+    private weak var planeSyncQueue: PlaneSyncQueue?
 
     private var planeAnchors: [UUID: ARPlaneAnchor] = [:]
     private var planeEntities: [UUID: AnchorEntity] = [:]
@@ -23,8 +24,9 @@ final class PlaneDetectionService: NSObject {
 
     // MARK: - Lifecycle
 
-    func bind(arView: ARView) {
+    func bind(arView: ARView, planeSyncQueue: PlaneSyncQueue) {
         self.arView = arView
+        self.planeSyncQueue = planeSyncQueue
     }
 
     func unbind() {
@@ -32,15 +34,9 @@ final class PlaneDetectionService: NSObject {
         planeAnchors.removeAll()
         selectedFloorID = nil
         state = .scanning
+        planeSyncQueue?.reset()
+        planeSyncQueue = nil
         arView = nil
-    }
-
-    func allPlaneAnchors() -> [ARPlaneAnchor] {
-        Array(planeAnchors.values)
-    }
-
-    var selectedFloorAnchorID: UUID? {
-        selectedFloorID
     }
 
     // MARK: - Incremental visualization
@@ -75,6 +71,15 @@ final class PlaneDetectionService: NSObject {
             )
         }
 
+        var changedIDs = Set(planes.map(\.identifier))
+        if let previousSelectedFloorID {
+            changedIDs.insert(previousSelectedFloorID)
+        }
+        if let newSelectedFloorID {
+            changedIDs.insert(newSelectedFloorID)
+        }
+        enqueueUpserts(for: changedIDs, selectedFloorID: newSelectedFloorID)
+
         updateDetectionState()
     }
 
@@ -82,6 +87,7 @@ final class PlaneDetectionService: NSObject {
         guard let arView else { return }
 
         let previousSelectedFloorID = selectedFloorID
+        planeSyncQueue?.enqueueRemove(removedIDs.map(\.uuidString))
 
         for id in removedIDs {
             planeAnchors.removeValue(forKey: id)
@@ -106,6 +112,10 @@ final class PlaneDetectionService: NSObject {
             excluding: Set(removedIDs),
             in: arView
         )
+
+        if let newSelectedFloorID {
+            enqueueUpserts(for: Set([newSelectedFloorID]), selectedFloorID: newSelectedFloorID)
+        }
 
         updateDetectionState()
     }
@@ -151,6 +161,16 @@ final class PlaneDetectionService: NSObject {
             if let entity = planeEntities.removeValue(forKey: id) {
                 arView.scene.removeAnchor(entity)
             }
+        }
+    }
+
+    private func enqueueUpserts(for ids: Set<UUID>, selectedFloorID: UUID?) {
+        guard let planeSyncQueue else { return }
+        for id in ids {
+            guard let plane = planeAnchors[id] else { continue }
+            planeSyncQueue.enqueueUpsert(
+                PlaneSnapshot.make(from: plane, isSelectedFloor: id == selectedFloorID)
+            )
         }
     }
 

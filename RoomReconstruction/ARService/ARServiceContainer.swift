@@ -17,6 +17,7 @@ final class ARServiceContainer {
     let imageTracking = ImageTrackingService()
     let roomBatchSync = RoomBatchSync()
     let pointSyncQueue = PointSyncQueue()
+    let planeSyncQueue = PlaneSyncQueue()
 
     private let sessionService = ARSessionService()
     private let delegateMultiplexer = ARSessionDelegateMultiplexer()
@@ -30,9 +31,10 @@ final class ARServiceContainer {
         syncSessionId = UUID()
         syncSequence = 0
         pointSyncQueue.reset()
+        planeSyncQueue.reset()
         featurePointCloud.resetPointSyncState()
 
-        planeDetection.bind(arView: arView)
+        planeDetection.bind(arView: arView, planeSyncQueue: planeSyncQueue)
         featurePointCloud.bind(arView: arView, session: session, pointSyncQueue: pointSyncQueue)
         objectDetection.bind(arView: arView)
         imageTracking.bind(arView: arView)
@@ -57,6 +59,7 @@ final class ARServiceContainer {
     func stop() {
         roomBatchSync.stop()
         pointSyncQueue.reset()
+        planeSyncQueue.reset()
         syncSessionId = UUID()
         planeDetection.unbind()
         featurePointCloud.unbind()
@@ -73,8 +76,7 @@ final class ARServiceContainer {
             sessionId: syncSessionId,
             sequence: syncSequence,
             pointOps: pointSyncQueue.drain(),
-            planeAnchors: planeDetection.allPlaneAnchors(),
-            selectedFloorID: planeDetection.selectedFloorAnchorID,
+            planeOps: planeSyncQueue.drain(),
             objectState: objectDetection.state,
             framePoints: featurePointCloud.framePointPositions(),
             worldMappingStatus: featurePointCloud.worldMappingStatus,
@@ -90,5 +92,10 @@ final class ARServiceContainer {
     func restorePointOps(_ ops: [PointOp], for sessionID: String) {
         guard isCurrentSession(sessionID) else { return }
         pointSyncQueue.restore(ops)
+    }
+
+    func restorePlaneOps(_ ops: [PlaneOp], for sessionID: String) {
+        guard isCurrentSession(sessionID) else { return }
+        planeSyncQueue.restore(ops)
     }
 }

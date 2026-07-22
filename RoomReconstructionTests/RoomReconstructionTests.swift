@@ -48,4 +48,60 @@ final class RoomReconstructionTests: XCTestCase {
         XCTAssertEqual(WorldMappingStatusLabel.displayValue(.notAvailable), "not available")
         XCTAssertEqual(WorldMappingStatusLabel.displayValue(.mapped), "mapped")
     }
+
+    func testPlaneQueueCoalescesLatestUpsert() {
+        let queue = PlaneSyncQueue()
+        queue.enqueueUpsert(plane(id: "plane", width: 1))
+        queue.enqueueUpsert(plane(id: "plane", width: 2))
+
+        let ops = queue.drain()
+
+        XCTAssertEqual(ops, [.upsert([plane(id: "plane", width: 2)])])
+    }
+
+    func testPlaneQueueCancelsUnsentUpsertOnRemoval() {
+        let queue = PlaneSyncQueue()
+        queue.enqueueUpsert(plane(id: "plane"))
+        queue.enqueueRemove(["plane"])
+
+        XCTAssertTrue(queue.drain().isEmpty)
+    }
+
+    func testPlaneQueueRestoresFailedUpsertAndAcknowledgesRemoval() {
+        let queue = PlaneSyncQueue()
+        let snapshot = plane(id: "plane")
+        queue.enqueueUpsert(snapshot)
+        let failed = queue.drain()
+
+        queue.restore(failed)
+        let retried = queue.drain()
+        queue.acknowledgeSent(retried)
+        queue.enqueueRemove(["plane"])
+
+        XCTAssertEqual(queue.drain(), [.remove(["plane"])])
+    }
+
+    func testPlaneQueueResetDiscardsPendingOperations() {
+        let queue = PlaneSyncQueue()
+        queue.enqueueUpsert(plane(id: "plane"))
+
+        queue.reset()
+
+        XCTAssertTrue(queue.drain().isEmpty)
+    }
+
+    private func plane(id: String, width: Float = 1) -> PlaneSnapshot {
+        PlaneSnapshot(
+            id: id,
+            alignment: "horizontal",
+            classification: "Floor",
+            position: [0, 0, 0],
+            center: [0, 0, 0],
+            rotationOnYAxis: 0,
+            transform: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
+            extent: PlaneExtentSnapshot(width: width, depth: 1),
+            geometry: nil,
+            isSelectedFloor: true
+        )
+    }
 }

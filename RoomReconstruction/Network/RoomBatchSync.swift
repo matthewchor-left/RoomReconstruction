@@ -70,6 +70,7 @@ final class RoomBatchSync {
             try await uploader.post(batch, to: url)
             guard container.isCurrentSession(batch.sessionId) else { return }
             container.featurePointCloud.acknowledgeSent(pointOps: batch.pointOps)
+            container.planeSyncQueue.acknowledgeSent(batch.planeOps)
             let sentAfter = container.featurePointCloud.sentWorldPointCount
             let completedLog = RoomBatchSyncLog.make(from: batch, totalSentWorldPointCount: sentAfter)
             lastSyncLog = completedLog
@@ -78,6 +79,7 @@ final class RoomBatchSync {
             lastSyncError = nil
         } catch {
             container.restorePointOps(batch.pointOps, for: batch.sessionId)
+            container.restorePlaneOps(batch.planeOps, for: batch.sessionId)
             lastSyncError = error.localizedDescription
             print("[RoomSync] failed seq=\(batch.sequence) error=\(error.localizedDescription)")
         }
