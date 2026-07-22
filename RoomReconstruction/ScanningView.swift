@@ -236,6 +236,14 @@ struct ScanningView: View {
                 .buttonStyle(.borderedProminent)
                 .disabled(syncService.isSyncing)
 
+                Button("Invoke Beta Estimator") {
+                    Task {
+                        await syncService.invokeBetaValueEstimator()
+                    }
+                }
+                .buttonStyle(.bordered)
+                .disabled(syncService.isSyncing || syncService.isInvokingBetaCalibration)
+
                 Button("Disconnect", role: .destructive) {
                     onDisconnect()
                 }
@@ -270,6 +278,21 @@ struct ScanningView: View {
                     .font(.caption)
                     .foregroundStyle(.red)
                     .fixedSize(horizontal: false, vertical: true)
+            }
+
+            if syncService.isInvokingBetaCalibration {
+                Text("Requesting β calibration…")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            } else if let error = syncService.lastBetaCalibrationError {
+                Text("β calibration request failed: \(error)")
+                    .font(.caption)
+                    .foregroundStyle(.red)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else if let date = syncService.lastBetaCalibrationRequestDate {
+                Text("β calibration requested: \(date.formatted(date: .omitted, time: .standard))")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

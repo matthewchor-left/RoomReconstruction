@@ -35,6 +35,24 @@ final class RoomReconstructionTests: XCTestCase {
         XCTAssertNil(RoomServerURL.parseRoomEndpoint("http:///api/v1/room"))
     }
 
+    func testBetaCalibrationURLUsesRoomServerOrigin() throws {
+        let roomURL = try XCTUnwrap(
+            RoomServerURL.parseRoomEndpoint("http://10.1.3.59:9527/api/v1/room?ignored=true")
+        )
+
+        XCTAssertEqual(
+            RoomServerURL.betaCalibrationURL(for: roomURL)?.absoluteString,
+            "http://10.1.3.59:9527/api/v1/beta-calibration"
+        )
+    }
+
+    func testRoomBatchUploadErrorIncludesStatusCode() {
+        XCTAssertEqual(
+            RoomBatchUploadError.badStatus(404).localizedDescription,
+            "Server returned HTTP 404"
+        )
+    }
+
     func testCameraAuthorizationMessages() {
         XCTAssertNil(QRCodeScannerAuthorization.errorMessage(for: .authorized))
         XCTAssertEqual(

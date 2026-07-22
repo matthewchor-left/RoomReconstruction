@@ -45,6 +45,16 @@ struct RoomBatchUploader {
         }
     }
 
+    func invokeBetaValueEstimator(at url: URL) async throws {
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.timeoutInterval = Self.requestTimeout
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+
+        let (_, response) = try await URLSession.shared.upload(for: request, from: Data("{}".utf8))
+        try validate(response)
+    }
+
     func post(_ batch: RoomBatch, to url: URL) async throws {
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
@@ -54,6 +64,10 @@ struct RoomBatchUploader {
         let body = try encoder.encode(batch)
         let (_, response) = try await URLSession.shared.upload(for: request, from: body)
 
+        try validate(response)
+    }
+
+    private func validate(_ response: URLResponse) throws {
         guard let http = response as? HTTPURLResponse else {
             throw URLError(.badServerResponse)
         }

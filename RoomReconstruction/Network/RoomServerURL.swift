@@ -27,10 +27,18 @@ enum RoomServerURL {
     }
 
     static func healthURL(for roomURL: URL) -> URL? {
+        replacingPath(of: roomURL, with: "/api/health")
+    }
+
+    static func betaCalibrationURL(for roomURL: URL) -> URL? {
+        replacingPath(of: roomURL, with: "/api/v1/beta-calibration")
+    }
+
+    private static func replacingPath(of roomURL: URL, with path: String) -> URL? {
         guard var components = URLComponents(url: roomURL, resolvingAgainstBaseURL: false) else {
             return nil
         }
-        components.path = "/api/health"
+        components.path = path
         components.query = nil
         components.fragment = nil
         return components.url

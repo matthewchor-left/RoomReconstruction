@@ -10,7 +10,7 @@ import Observation
 @Observable
 final class RoomBatchSync {
 
-    static let defaultFlushInterval: TimeInterval = 1
+    static let defaultFlushInterval: TimeInterval = 0.5
 
     var remoteURLString = ""
     var autoFlushEnabled = true
@@ -20,6 +20,9 @@ final class RoomBatchSync {
     private(set) var lastSyncError: String?
     private(set) var lastSyncLog: RoomBatchSyncLog?
     private(set) var isSyncing = false
+    private(set) var isInvokingBetaCalibration = false
+    private(set) var lastBetaCalibrationRequestDate: Date?
+    private(set) var lastBetaCalibrationError: String?
 
     private let uploader = RoomBatchUploader()
     private var flushTask: Task<Void, Never>?
@@ -48,6 +51,29 @@ final class RoomBatchSync {
             try await RoomBatchUploader().verifyHealth(at: healthURL)
         } catch {
             throw RoomBatchSyncError.healthCheckFailed(url: healthURL, underlying: error)
+        }
+    }
+
+    func invokeBetaValueEstimator() async {
+        guard !isInvokingBetaCalibration else { return }
+        guard let roomURL = RoomServerURL.parseRoomEndpoint(remoteURLString),
+              let calibrationURL = RoomServerURL.betaCalibrationURL(for: roomURL)
+        else {
+            lastBetaCalibrationError = "Invalid remote URL"
+            return
+        }
+
+        isInvokingBetaCalibration = true
+        defer { isInvokingBetaCalibration = false }
+
+        do {
+            try await uploader.invokeBetaValueEstimator(at: calibrationURL)
+            lastBetaCalibrationRequestDate = Date()
+            lastBetaCalibrationError = nil
+            print("[RoomSync] beta calibration requested")
+        } catch {
+            lastBetaCalibrationError = error.localizedDescription
+            print("[RoomSync] beta calibration request failed: \(error.localizedDescription)")
         }
     }
 
