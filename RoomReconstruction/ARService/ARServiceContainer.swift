@@ -14,6 +14,7 @@ final class ARServiceContainer {
     let planeDetection = PlaneDetectionService()
     let featurePointCloud = FeaturePointCloudService()
     let objectDetection = ObjectDetectionService()
+    let imageTracking = ImageTrackingService()
     let roomBatchSync = RoomBatchSync()
     let pointSyncQueue = PointSyncQueue()
 
@@ -33,17 +34,20 @@ final class ARServiceContainer {
         planeDetection.bind(arView: arView)
         featurePointCloud.bind(arView: arView, session: session, pointSyncQueue: pointSyncQueue)
         objectDetection.bind(arView: arView)
+        imageTracking.bind(arView: arView)
 
         delegateMultiplexer.setHandlers([
             planeDetection,
             featurePointCloud,
-            objectDetection
+            objectDetection,
+            imageTracking
         ])
 
         let configuration = sessionService.makePlaneDetectionConfiguration(
             detectHorizontal: true,
             detectVertical: true,
-            detectionObjects: objectDetection.detectionObjects
+            detectionObjects: objectDetection.detectionObjects,
+            detectionImages: imageTracking.detectionImages
         )
         sessionService.run(configuration, delegate: delegateMultiplexer)
         roomBatchSync.start(with: self)
@@ -54,6 +58,7 @@ final class ARServiceContainer {
         planeDetection.unbind()
         featurePointCloud.unbind()
         objectDetection.unbind()
+        imageTracking.unbind()
         delegateMultiplexer.setHandlers([])
         sessionService.pause()
         sessionService.detach()

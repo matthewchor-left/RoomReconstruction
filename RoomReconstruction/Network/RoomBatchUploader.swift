@@ -23,6 +23,26 @@ struct RoomBatchUploader {
         return encoder
     }()
 
+    func verifyHealth(at url: URL) async throws {
+        var request = URLRequest(url: url)
+        request.httpMethod = "GET"
+        request.timeoutInterval = 5
+
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let http = response as? HTTPURLResponse else {
+            throw URLError(.badServerResponse)
+        }
+        guard (200 ... 299).contains(http.statusCode) else {
+            throw RoomBatchUploadError.badStatus(http.statusCode)
+        }
+
+        if let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+           let ok = json["ok"] as? Bool,
+           !ok {
+            throw URLError(.badServerResponse)
+        }
+    }
+
     func post(_ batch: RoomBatch, to url: URL) async throws {
         var request = URLRequest(url: url)
         request.httpMethod = "POST"

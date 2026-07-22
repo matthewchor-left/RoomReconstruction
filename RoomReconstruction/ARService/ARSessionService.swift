@@ -58,7 +58,8 @@ final class ARSessionService {
     func makePlaneDetectionConfiguration(
         detectHorizontal: Bool = true,
         detectVertical: Bool = false,
-        detectionObjects: Set<ARReferenceObject> = []
+        detectionObjects: Set<ARReferenceObject> = [],
+        detectionImages: Set<ARReferenceImage> = []
     ) -> ARWorldTrackingConfiguration {
         let configuration = makeWorldTrackingConfiguration()
 
@@ -70,6 +71,11 @@ final class ARSessionService {
 
         if !detectionObjects.isEmpty {
             configuration.detectionObjects = detectionObjects
+        }
+
+        if !detectionImages.isEmpty {
+            configuration.detectionImages = detectionImages
+            configuration.automaticImageScaleEstimationEnabled = true
         }
 
         return configuration

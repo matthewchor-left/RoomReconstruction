@@ -10,10 +10,9 @@ import Observation
 @Observable
 final class RoomBatchSync {
 
-    static let defaultRemoteURL = "http://10.1.3.59:9527/api/v1/room"
     static let defaultFlushInterval: TimeInterval = 1
 
-    var remoteURLString = defaultRemoteURL
+    var remoteURLString = ""
     var autoFlushEnabled = true
     var flushInterval = defaultFlushInterval
 
@@ -39,6 +38,21 @@ final class RoomBatchSync {
     func stop() {
         flushTask?.cancel()
         flushTask = nil
+    }
+
+    func verifyConnection(roomURLString: String) async throws {
+        let trimmed = roomURLString.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let roomURL = RoomServerURL.parseRoomEndpoint(trimmed) else {
+            throw RoomBatchSyncError.invalidRoomURL
+        }
+        guard let healthURL = RoomServerURL.healthURL(for: roomURL) else {
+            throw RoomBatchSyncError.invalidRoomURL
+        }
+        do {
+            try await uploader.verifyHealth(at: healthURL)
+        } catch {
+            throw RoomBatchSyncError.healthCheckFailed(url: healthURL, underlying: error)
+        }
     }
 
     func flush(container: ARServiceContainer) async {
@@ -68,6 +82,23 @@ final class RoomBatchSync {
         } catch {
             lastSyncError = error.localizedDescription
             print("[RoomSync] failed seq=\(batch.sequence) error=\(error.localizedDescription)")
+        }
+    }
+}
+
+enum RoomBatchSyncError: LocalizedError {
+    case invalidRoomURL
+    case healthCheckFailed(url: URL, underlying: Error)
+
+    var errorDescription: String? {
+        switch self {
+        case .invalidRoomURL:
+            return "QR code must contain a room server URL like http://<your-computer-ip>:9527/api/v1/room"
+        case .healthCheckFailed(let url, let underlying):
+            if let urlError = underlying as? URLError, urlError.code == .timedOut {
+                return "Could not reach \(url.absoluteString). Check same Wi-Fi, Mac firewall, and iOS Settings → Privacy → Local Network."
+            }
+            return "Could not reach \(url.absoluteString). \(underlying.localizedDescription)"
         }
     }
 }
