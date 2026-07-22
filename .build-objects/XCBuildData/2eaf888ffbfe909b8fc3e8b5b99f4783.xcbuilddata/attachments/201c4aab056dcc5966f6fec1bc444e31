@@ -1,0 +1,19 @@
+{
+  "" : {
+    "diagnostics" : "/Users/chorchingnam/Projects/world/IOS/RoomReconstruction/.build-objects/RoomReconstruction.build/Debug-iphonesimulator/RoomReconstructionTests.build/Objects-normal/x86_64/RoomReconstructionTests-primary.dia",
+    "emit-module-dependencies" : "/Users/chorchingnam/Projects/world/IOS/RoomReconstruction/.build-objects/RoomReconstruction.build/Debug-iphonesimulator/RoomReconstructionTests.build/Objects-normal/x86_64/RoomReconstructionTests-primary-emit-module.d",
+    "emit-module-diagnostics" : "/Users/chorchingnam/Projects/world/IOS/RoomReconstruction/.build-objects/RoomReconstruction.build/Debug-iphonesimulator/RoomReconstructionTests.build/Objects-normal/x86_64/RoomReconstructionTests-primary-emit-module.dia",
+    "pch" : "/Users/chorchingnam/Projects/world/IOS/RoomReconstruction/.build-objects/RoomReconstruction.build/Debug-iphonesimulator/RoomReconstructionTests.build/Objects-normal/x86_64/RoomReconstructionTests-primary-Bridging-header.pch",
+    "swift-dependencies" : "/Users/chorchingnam/Projects/world/IOS/RoomReconstruction/.build-objects/RoomReconstruction.build/Debug-iphonesimulator/RoomReconstructionTests.build/Objects-normal/x86_64/RoomReconstructionTests-primary.swiftdeps"
+  },
+  "/Users/chorchingnam/Projects/world/IOS/RoomReconstruction/RoomReconstructionTests/RoomReconstructionTests.swift" : {
+    "const-values" : "/Users/chorchingnam/Projects/world/IOS/RoomReconstruction/.build-objects/RoomReconstruction.build/Debug-iphonesimulator/RoomReconstructionTests.build/Objects-normal/x86_64/RoomReconstructionTests.swiftconstvalues",
+    "dependencies" : "/Users/chorchingnam/Projects/world/IOS/RoomReconstruction/.build-objects/RoomReconstruction.build/Debug-iphonesimulator/RoomReconstructionTests.build/Objects-normal/x86_64/RoomReconstructionTests.d",
+    "diagnostics" : "/Users/chorchingnam/Projects/world/IOS/RoomReconstruction/.build-objects/RoomReconstruction.build/Debug-iphonesimulator/RoomReconstructionTests.build/Objects-normal/x86_64/RoomReconstructionTests.dia",
+    "index-unit-output-path" : "/RoomReconstruction.build/Debug-iphonesimulator/RoomReconstructionTests.build/Objects-normal/x86_64/RoomReconstructionTests.o",
+    "llvm-bc" : "/Users/chorchingnam/Projects/world/IOS/RoomReconstruction/.build-objects/RoomReconstruction.build/Debug-iphonesimulator/RoomReconstructionTests.build/Objects-normal/x86_64/RoomReconstructionTests.bc",
+    "object" : "/Users/chorchingnam/Projects/world/IOS/RoomReconstruction/.build-objects/RoomReconstruction.build/Debug-iphonesimulator/RoomReconstructionTests.build/Objects-normal/x86_64/RoomReconstructionTests.o",
+    "swift-dependencies" : "/Users/chorchingnam/Projects/world/IOS/RoomReconstruction/.build-objects/RoomReconstruction.build/Debug-iphonesimulator/RoomReconstructionTests.build/Objects-normal/x86_64/RoomReconstructionTests.swiftdeps",
+    "swiftmodule" : "/Users/chorchingnam/Projects/world/IOS/RoomReconstruction/.build-objects/RoomReconstruction.build/Debug-iphonesimulator/RoomReconstructionTests.build/Objects-normal/x86_64/RoomReconstructionTests~partial.swiftmodule"
+  }
+}

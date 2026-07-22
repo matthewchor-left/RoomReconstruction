@@ -200,7 +200,6 @@ final class FeaturePointCloudService: NSObject {
         let identifiers = pointCloud.identifiers
         let positions = pointCloud.points
         guard !identifiers.isEmpty else {
-            lastWorldMapIds = []
             return
         }
 

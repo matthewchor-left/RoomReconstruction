@@ -40,16 +40,12 @@ final class RoomBatchSync {
         flushTask = nil
     }
 
-    func verifyConnection(roomURLString: String) async throws {
-        let trimmed = roomURLString.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let roomURL = RoomServerURL.parseRoomEndpoint(trimmed) else {
-            throw RoomBatchSyncError.invalidRoomURL
-        }
+    static func verifyConnection(roomURL: URL) async throws {
         guard let healthURL = RoomServerURL.healthURL(for: roomURL) else {
             throw RoomBatchSyncError.invalidRoomURL
         }
         do {
-            try await uploader.verifyHealth(at: healthURL)
+            try await RoomBatchUploader().verifyHealth(at: healthURL)
         } catch {
             throw RoomBatchSyncError.healthCheckFailed(url: healthURL, underlying: error)
         }
@@ -57,7 +53,7 @@ final class RoomBatchSync {
 
     func flush(container: ARServiceContainer) async {
         guard !isSyncing else { return }
-        guard let url = URL(string: remoteURLString.trimmingCharacters(in: .whitespacesAndNewlines)) else {
+        guard let url = RoomServerURL.parseRoomEndpoint(remoteURLString) else {
             lastSyncError = "Invalid remote URL"
             return
         }
@@ -72,6 +68,7 @@ final class RoomBatchSync {
 
         do {
             try await uploader.post(batch, to: url)
+            guard container.isCurrentSession(batch.sessionId) else { return }
             container.featurePointCloud.acknowledgeSent(pointOps: batch.pointOps)
             let sentAfter = container.featurePointCloud.sentWorldPointCount
             let completedLog = RoomBatchSyncLog.make(from: batch, totalSentWorldPointCount: sentAfter)
@@ -80,6 +77,7 @@ final class RoomBatchSync {
             lastSyncDate = Date()
             lastSyncError = nil
         } catch {
+            container.restorePointOps(batch.pointOps, for: batch.sessionId)
             lastSyncError = error.localizedDescription
             print("[RoomSync] failed seq=\(batch.sequence) error=\(error.localizedDescription)")
         }

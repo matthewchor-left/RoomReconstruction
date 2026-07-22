@@ -30,4 +30,17 @@ final class PointSyncQueue {
         ops = []
         return drained
     }
+
+    func restore(_ failedOps: [PointOp]) {
+        guard !failedOps.isEmpty else { return }
+        lock.lock()
+        ops = failedOps + ops
+        lock.unlock()
+    }
+
+    func reset() {
+        lock.lock()
+        ops.removeAll()
+        lock.unlock()
+    }
 }

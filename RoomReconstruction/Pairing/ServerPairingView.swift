@@ -16,9 +16,11 @@ struct ServerPairingView: View {
 
     var body: some View {
         ZStack {
-            QRCodeScannerView(isScanningEnabled: isScannerEnabled) { code in
-                handleScannedCode(code)
-            }
+            QRCodeScannerView(
+                isScanningEnabled: isScannerEnabled,
+                onCode: handleScannedCode,
+                onError: handleScannerError
+            )
             .ignoresSafeArea()
 
             LinearGradient(
@@ -94,7 +96,7 @@ struct ServerPairingView: View {
 
         guard let roomURL = RoomServerURL.parseRoomEndpoint(code) else {
             errorText = RoomBatchSyncError.invalidRoomURL.localizedDescription
-            isScannerEnabled = true
+            resetScanner()
             return
         }
 
@@ -103,22 +105,33 @@ struct ServerPairingView: View {
         errorText = nil
         statusText = "Checking server…"
 
-        let roomURLString = roomURL.absoluteString
         Task {
             do {
-                let sync = RoomBatchSync()
-                try await sync.verifyConnection(roomURLString: roomURLString)
+                try await RoomBatchSync.verifyConnection(roomURL: roomURL)
                 await MainActor.run {
-                    onConnected(roomURLString)
+                    onConnected(roomURL.absoluteString)
                 }
             } catch {
                 await MainActor.run {
                     isVerifying = false
-                    isScannerEnabled = true
                     statusText = "Point your camera at the QR code on your computer"
                     errorText = error.localizedDescription
+                    resetScanner()
                 }
             }
+        }
+    }
+
+    private func handleScannerError(_ message: String) {
+        isScannerEnabled = false
+        statusText = "QR scanner unavailable"
+        errorText = message
+    }
+
+    private func resetScanner() {
+        isScannerEnabled = false
+        DispatchQueue.main.async {
+            isScannerEnabled = true
         }
     }
 }

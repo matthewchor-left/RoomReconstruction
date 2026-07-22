@@ -11,10 +11,6 @@
 	</dict>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Local network access is used to connect to the room viewer and POST scan batches on the same Wi-Fi network.</string>
-	<key>NSBonjourServices</key>
-	<array>
-		<string>_http._tcp</string>
-	</array>
 	<key>NSCameraUsageDescription</key>
 	<string>Camera is used to scan the viewer QR code and to detect room surfaces in AR.</string>
 	<key>UIApplicationSceneManifest</key>

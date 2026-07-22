@@ -1,0 +1,43 @@
+{
+  "buildCommand" : {
+    "command" : "build",
+    "skipDependencies" : false,
+    "style" : "buildAndRun"
+  },
+  "configuredTargets" : [
+    {
+      "guid" : "44622df3f1f54ba1e28f8a0f18a1fedc567c6f8b5bfc4e92dd9b93e0b7d5e910"
+    }
+  ],
+  "containerPath" : "/Users/chorchingnam/Projects/world/IOS/RoomReconstruction/RoomReconstruction.xcodeproj",
+  "continueBuildingAfterErrors" : false,
+  "dependencyScope" : "workspace",
+  "enableIndexBuildArena" : false,
+  "hideShellScriptEnvironment" : false,
+  "parameters" : {
+    "action" : "build",
+    "configurationName" : "Debug",
+    "overrides" : {
+      "commandLine" : {
+        "table" : {
+          "CODE_SIGNING_ALLOWED" : "NO",
+          "OBJROOT" : "/Users/chorchingnam/Projects/world/IOS/RoomReconstruction/.build-objects",
+          "SDKROOT" : "iphonesimulator26.5",
+          "SYMROOT" : "/Users/chorchingnam/Projects/world/IOS/RoomReconstruction/.build-products"
+        }
+      },
+      "synthesized" : {
+        "table" : {
+          "ACTION" : "build",
+          "ENABLE_PREVIEWS" : "NO",
+          "ENABLE_XOJIT_PREVIEWS" : "NO"
+        }
+      }
+    }
+  },
+  "showNonLoggedProgress" : true,
+  "useDryRun" : false,
+  "useImplicitDependencies" : false,
+  "useLegacyBuildLocations" : false,
+  "useParallelTargets" : true
+}

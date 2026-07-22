@@ -1,0 +1,4 @@
+Target dependency graph (2 targets)
+Target 'RoomReconstructionTests' in project 'RoomReconstruction'
+➜ Explicit dependency on target 'RoomReconstruction' in project 'RoomReconstruction'
+Target 'RoomReconstruction' in project 'RoomReconstruction' (no dependencies)

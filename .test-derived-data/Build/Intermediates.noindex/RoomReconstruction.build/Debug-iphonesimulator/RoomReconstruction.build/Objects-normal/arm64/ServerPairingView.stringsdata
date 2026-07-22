@@ -1,0 +1,40 @@
+{
+  "source": "/Users/chorchingnam/Projects/world/IOS/RoomReconstruction/RoomReconstruction/Pairing/ServerPairingView.swift",
+  "tables": {
+    "Localizable": [
+      {
+        "comment": "",
+        "key": "Connect to viewer",
+        "location": {
+          "startingColumn": 26,
+          "startingLine": 35
+        }
+      },
+      {
+        "comment": "",
+        "key": "The QR code should encode a URL like:",
+        "location": {
+          "startingColumn": 26,
+          "startingLine": 62
+        }
+      },
+      {
+        "comment": "",
+        "key": "http://<your-computer-ip>:9527/api/v1/room",
+        "location": {
+          "startingColumn": 26,
+          "startingLine": 66
+        }
+      },
+      {
+        "comment": "",
+        "key": "Allow Local Network access when iOS prompts. Mac and iPhone must be on the same Wi-Fi.",
+        "location": {
+          "startingColumn": 26,
+          "startingLine": 71
+        }
+      }
+    ]
+  },
+  "version": 1
+}

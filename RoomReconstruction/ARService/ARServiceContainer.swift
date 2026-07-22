@@ -29,6 +29,7 @@ final class ARServiceContainer {
 
         syncSessionId = UUID()
         syncSequence = 0
+        pointSyncQueue.reset()
         featurePointCloud.resetPointSyncState()
 
         planeDetection.bind(arView: arView)
@@ -55,12 +56,13 @@ final class ARServiceContainer {
 
     func stop() {
         roomBatchSync.stop()
+        pointSyncQueue.reset()
+        syncSessionId = UUID()
         planeDetection.unbind()
         featurePointCloud.unbind()
         objectDetection.unbind()
         imageTracking.unbind()
         delegateMultiplexer.setHandlers([])
-        sessionService.pause()
         sessionService.detach()
     }
 
@@ -79,5 +81,14 @@ final class ARServiceContainer {
             trackingState: camera?.trackingState,
             camera: camera
         )
+    }
+
+    func isCurrentSession(_ sessionID: String) -> Bool {
+        sessionID == syncSessionId.uuidString
+    }
+
+    func restorePointOps(_ ops: [PointOp], for sessionID: String) {
+        guard isCurrentSession(sessionID) else { return }
+        pointSyncQueue.restore(ops)
     }
 }

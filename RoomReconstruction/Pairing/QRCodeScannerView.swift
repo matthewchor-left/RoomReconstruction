@@ -11,9 +11,10 @@ struct QRCodeScannerView: UIViewRepresentable {
 
     let isScanningEnabled: Bool
     let onCode: (String) -> Void
+    let onError: (String) -> Void
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(onCode: onCode)
+        Coordinator(onCode: onCode, onError: onError)
     }
 
     func makeUIView(context: Context) -> ScannerPreviewView {
@@ -35,11 +36,13 @@ struct QRCodeScannerView: UIViewRepresentable {
         private let session = AVCaptureSession()
         private var previewLayer: AVCaptureVideoPreviewLayer?
         private let onCode: (String) -> Void
+        private let onError: (String) -> Void
         private var isScanningEnabled = true
         private var isProcessingCode = false
 
-        init(onCode: @escaping (String) -> Void) {
+        init(onCode: @escaping (String) -> Void, onError: @escaping (String) -> Void) {
             self.onCode = onCode
+            self.onError = onError
         }
 
         func attach(to view: ScannerPreviewView) {
@@ -48,13 +51,18 @@ struct QRCodeScannerView: UIViewRepresentable {
                 configureSessionIfNeeded(previewView: view)
             case .notDetermined:
                 AVCaptureDevice.requestAccess(for: .video) { [weak self] granted in
-                    guard granted else { return }
                     DispatchQueue.main.async {
-                        self?.configureSessionIfNeeded(previewView: view)
+                        if granted {
+                            self?.configureSessionIfNeeded(previewView: view)
+                        } else {
+                            self?.onError("Camera access is required to scan the viewer QR code. Enable it in Settings.")
+                        }
                     }
                 }
-            default:
-                break
+            case .denied, .restricted:
+                onError("Camera access is required to scan the viewer QR code. Enable it in Settings.")
+            @unknown default:
+                onError("Camera access is unavailable.")
             }
         }
 
@@ -91,6 +99,7 @@ struct QRCodeScannerView: UIViewRepresentable {
                   session.canAddInput(input)
             else {
                 session.commitConfiguration()
+                onError("Could not access the camera for QR scanning.")
                 return
             }
             session.addInput(input)
@@ -98,6 +107,7 @@ struct QRCodeScannerView: UIViewRepresentable {
             let output = AVCaptureMetadataOutput()
             guard session.canAddOutput(output) else {
                 session.commitConfiguration()
+                onError("Could not configure QR scanning.")
                 return
             }
             session.addOutput(output)

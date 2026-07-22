@@ -17,6 +17,8 @@ enum RoomBatchUploadError: LocalizedError {
 }
 
 struct RoomBatchUploader {
+    private static let requestTimeout: TimeInterval = 10
+
     private let encoder: JSONEncoder = {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
@@ -26,7 +28,7 @@ struct RoomBatchUploader {
     func verifyHealth(at url: URL) async throws {
         var request = URLRequest(url: url)
         request.httpMethod = "GET"
-        request.timeoutInterval = 5
+        request.timeoutInterval = Self.requestTimeout
 
         let (data, response) = try await URLSession.shared.data(for: request)
         guard let http = response as? HTTPURLResponse else {
@@ -46,6 +48,7 @@ struct RoomBatchUploader {
     func post(_ batch: RoomBatch, to url: URL) async throws {
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
+        request.timeoutInterval = Self.requestTimeout
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
 
         let body = try encoder.encode(batch)

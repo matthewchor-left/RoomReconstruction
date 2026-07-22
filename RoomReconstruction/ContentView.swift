@@ -24,7 +24,7 @@ struct ContentView: View {
             }
         case .scanning:
             ScanningView(arServiceContainer: arServiceContainer) {
-                arServiceContainer.roomBatchSync.stop()
+                arServiceContainer.stop()
                 phase = .pairing
             }
         }

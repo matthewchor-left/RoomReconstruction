@@ -8,7 +8,15 @@
 
 /* Begin PBXFileReference section */
 		B7BEB1B33009D0CF000B87B2 /* RoomReconstruction.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = RoomReconstruction.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		A10000000000000000000001 /* RoomReconstructionTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = RoomReconstructionTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		A10000000000000000000002 /* RoomReconstructionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RoomReconstructionTests.swift; sourceTree = "<group>"; };
+		A10000000000000000000003 /* XCTest.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = XCTest.framework; path = System/Library/Frameworks/XCTest.framework; sourceTree = SDKROOT; };
 /* End PBXFileReference section */
+
+/* Begin PBXBuildFile section */
+		A10000000000000000000004 /* RoomReconstructionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000002 /* RoomReconstructionTests.swift */; };
+		A10000000000000000000005 /* XCTest.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A10000000000000000000003 /* XCTest.framework */; };
+/* End PBXBuildFile section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
 		B7BEB1BF3009D0D0000B87B2 /* Exceptions for "RoomReconstruction" folder in "RoomReconstruction" target */ = {
@@ -39,6 +47,14 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		A10000000000000000000008 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A10000000000000000000005 /* XCTest.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -46,6 +62,7 @@
 			isa = PBXGroup;
 			children = (
 				B7BEB1B53009D0CF000B87B2 /* RoomReconstruction */,
+				A10000000000000000000006 /* RoomReconstructionTests */,
 				B7BEB1B43009D0CF000B87B2 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -54,8 +71,17 @@
 			isa = PBXGroup;
 			children = (
 				B7BEB1B33009D0CF000B87B2 /* RoomReconstruction.app */,
+				A10000000000000000000001 /* RoomReconstructionTests.xctest */,
 			);
 			name = Products;
+			sourceTree = "<group>";
+		};
+		A10000000000000000000006 /* RoomReconstructionTests */ = {
+			isa = PBXGroup;
+			children = (
+				A10000000000000000000002 /* RoomReconstructionTests.swift */,
+			);
+			path = RoomReconstructionTests;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -83,7 +109,44 @@
 			productReference = B7BEB1B33009D0CF000B87B2 /* RoomReconstruction.app */;
 			productType = "com.apple.product-type.application";
 		};
+		A10000000000000000000009 /* RoomReconstructionTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A1000000000000000000000A /* Build configuration list for PBXNativeTarget "RoomReconstructionTests" */;
+			buildPhases = (
+				A10000000000000000000007 /* Sources */,
+				A10000000000000000000008 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				A1000000000000000000000E /* PBXTargetDependency */,
+			);
+			name = RoomReconstructionTests;
+			packageProductDependencies = (
+			);
+			productName = RoomReconstructionTests;
+			productReference = A10000000000000000000001 /* RoomReconstructionTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
 /* End PBXNativeTarget section */
+
+/* Begin PBXContainerItemProxy section */
+		A1000000000000000000000D /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = B7BEB1AB3009D0CF000B87B2 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = B7BEB1B23009D0CF000B87B2;
+			remoteInfo = RoomReconstruction;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXTargetDependency section */
+		A1000000000000000000000E /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = B7BEB1B23009D0CF000B87B2 /* RoomReconstruction */;
+			targetProxy = A1000000000000000000000D /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin PBXProject section */
 		B7BEB1AB3009D0CF000B87B2 /* Project object */ = {
@@ -113,6 +176,7 @@
 			projectRoot = "";
 			targets = (
 				B7BEB1B23009D0CF000B87B2 /* RoomReconstruction */,
+				A10000000000000000000009 /* RoomReconstructionTests */,
 			);
 		};
 /* End PBXProject section */
@@ -135,6 +199,14 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		A10000000000000000000007 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A10000000000000000000004 /* RoomReconstructionTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin XCBuildConfiguration section */
@@ -149,8 +221,8 @@
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = RoomReconstruction/Info.plist;
-				INFOPLIST_KEY_NSCameraUsageDescription = "Camera is used to detect and visualize floor planes in AR.";
-				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Local network access is used to POST room scan batches to your computer on the same Wi-Fi network.";
+				INFOPLIST_KEY_NSCameraUsageDescription = "Camera is used to scan the viewer QR code and to detect room surfaces in AR.";
+				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Local network access is used to connect to the room viewer and POST scan batches on the same Wi-Fi network.";
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UIRequiredDeviceCapabilities = arkit;
@@ -185,8 +257,8 @@
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = RoomReconstruction/Info.plist;
-				INFOPLIST_KEY_NSCameraUsageDescription = "Camera is used to detect and visualize floor planes in AR.";
-				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Local network access is used to POST room scan batches to your computer on the same Wi-Fi network.";
+				INFOPLIST_KEY_NSCameraUsageDescription = "Camera is used to scan the viewer QR code and to detect room surfaces in AR.";
+				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Local network access is used to connect to the room viewer and POST scan batches on the same Wi-Fi network.";
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UIRequiredDeviceCapabilities = arkit;
@@ -331,6 +403,34 @@
 			};
 			name = Release;
 		};
+		A1000000000000000000000B /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.5;
+				PRODUCT_BUNDLE_IDENTIFIER = com.chorchingnam.RoomReconstructionTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/RoomReconstruction.app/RoomReconstruction";
+			};
+			name = Debug;
+		};
+		A1000000000000000000000C /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.5;
+				PRODUCT_BUNDLE_IDENTIFIER = com.chorchingnam.RoomReconstructionTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/RoomReconstruction.app/RoomReconstruction";
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -348,6 +448,15 @@
 			buildConfigurations = (
 				B7BEB1C13009D0D0000B87B2 /* Debug */,
 				B7BEB1C23009D0D0000B87B2 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A1000000000000000000000A /* Build configuration list for PBXNativeTarget "RoomReconstructionTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A1000000000000000000000B /* Debug */,
+				A1000000000000000000000C /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
