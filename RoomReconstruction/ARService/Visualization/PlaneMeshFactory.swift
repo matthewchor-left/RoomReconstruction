@@ -11,7 +11,6 @@ enum PlaneMeshFactory {
 
     struct MeshResult {
         let mesh: MeshResource
-        let usesGeometry: Bool
     }
 
     /// Convex mesh from `ARPlaneAnchor.geometry` in the anchor's local space.
@@ -39,29 +38,21 @@ enum PlaneMeshFactory {
     /// Matches Apple's iOS 16+ guidance: the anchor transform is no longer rotated on the Y axis,
     /// so apps must apply `planeExtent.rotationOnYAxis` and `center` to the visual. Horizontal vs
     /// vertical orientation comes from the anchor transform — not different local tilts.
-    static func modelPlacement(for anchor: ARPlaneAnchor, usesGeometry: Bool) -> ModelPlacement {
+    static func modelPlacement(for anchor: ARPlaneAnchor) -> ModelPlacement {
         let yRotation = simd_quatf(angle: anchor.planeExtent.rotationOnYAxis, axis: [0, 1, 0])
-
-        if usesGeometry {
-            // Custom mesh from ARPlaneGeometry vertices still needs extent rotation on iOS 16+.
-            // ARSCNPlaneGeometry (Apple sample) applies this internally via update(from:).
-            return ModelPlacement(position: anchor.center, orientation: yRotation)
-        }
-
-        // Rectangular fallback from planeExtent width/height (RealityKit generatePlane on local XZ).
         return ModelPlacement(position: anchor.center, orientation: yRotation)
     }
 
     /// Geometry mesh when possible; rectangular fallback for early/incomplete detections.
     static func meshResult(from anchor: ARPlaneAnchor) -> MeshResult? {
         if let geometryMesh = mesh(from: anchor.geometry) {
-            return MeshResult(mesh: geometryMesh, usesGeometry: true)
+            return MeshResult(mesh: geometryMesh)
         }
 
         let extent = anchor.planeExtent
         let width = max(extent.width, 0.05)
         let depth = max(extent.height, 0.05)
         let fallbackMesh = MeshResource.generatePlane(width: width, depth: depth)
-        return MeshResult(mesh: fallbackMesh, usesGeometry: false)
+        return MeshResult(mesh: fallbackMesh)
     }
 }

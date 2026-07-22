@@ -283,18 +283,7 @@ enum RoomBatchBuilder {
     }
 
     private static func worldMappingStatusLabel(_ status: ARFrame.WorldMappingStatus) -> String {
-        switch status {
-        case .notAvailable:
-            return "not_available"
-        case .limited:
-            return "limited"
-        case .extending:
-            return "extending"
-        case .mapped:
-            return "mapped"
-        @unknown default:
-            return "unknown"
-        }
+        WorldMappingStatusLabel.protocolValue(status)
     }
 
     private static func alignmentLabel(_ alignment: ARPlaneAnchor.Alignment) -> String {

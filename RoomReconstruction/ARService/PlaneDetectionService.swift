@@ -239,10 +239,7 @@ final class PlaneDetectionService: NSObject {
         guard planeEntities[planeAnchor.identifier] == nil else { return }
         guard let meshResult = PlaneMeshFactory.meshResult(from: planeAnchor) else { return }
 
-        let placement = PlaneMeshFactory.modelPlacement(
-            for: planeAnchor,
-            usesGeometry: meshResult.usesGeometry
-        )
+        let placement = PlaneMeshFactory.modelPlacement(for: planeAnchor)
 
         var material = SimpleMaterial()
         material.color = .init(tint: color)
@@ -266,10 +263,7 @@ final class PlaneDetectionService: NSObject {
             return
         }
 
-        let placement = PlaneMeshFactory.modelPlacement(
-            for: planeAnchor,
-            usesGeometry: meshResult.usesGeometry
-        )
+        let placement = PlaneMeshFactory.modelPlacement(for: planeAnchor)
 
         var material = SimpleMaterial()
         material.color = .init(tint: color)

@@ -19,7 +19,8 @@ struct ServerPairingView: View {
             QRCodeScannerView(
                 isScanningEnabled: isScannerEnabled,
                 onCode: handleScannedCode,
-                onError: handleScannerError
+                onError: handleScannerError,
+                onReady: handleScannerReady
             )
             .ignoresSafeArea()
 
@@ -126,6 +127,12 @@ struct ServerPairingView: View {
         isScannerEnabled = false
         statusText = "QR scanner unavailable"
         errorText = message
+    }
+
+    private func handleScannerReady() {
+        guard !isVerifying else { return }
+        statusText = "Point your camera at the QR code on your computer"
+        errorText = nil
     }
 
     private func resetScanner() {

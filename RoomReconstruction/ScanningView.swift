@@ -378,7 +378,7 @@ struct ScanningView: View {
                 }
             }
 
-            Text("World map status: \(mappingStatusLabel(featurePointCloud.worldMappingStatus))")
+            Text("World map status: \(WorldMappingStatusLabel.displayValue(featurePointCloud.worldMappingStatus))")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
@@ -407,18 +407,4 @@ struct ScanningView: View {
         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 
-    private func mappingStatusLabel(_ status: ARFrame.WorldMappingStatus) -> String {
-        switch status {
-        case .notAvailable:
-            return "not available"
-        case .limited:
-            return "limited"
-        case .extending:
-            return "extending"
-        case .mapped:
-            return "mapped"
-        @unknown default:
-            return "unknown"
-        }
-    }
 }

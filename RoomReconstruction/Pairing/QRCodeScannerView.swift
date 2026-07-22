@@ -7,14 +7,29 @@ import AVFoundation
 import SwiftUI
 import UIKit
 
+enum QRCodeScannerAuthorization {
+
+    static func errorMessage(for status: AVAuthorizationStatus) -> String? {
+        switch status {
+        case .authorized, .notDetermined:
+            return nil
+        case .denied, .restricted:
+            return "Camera access is required to scan the viewer QR code. Enable it in Settings."
+        @unknown default:
+            return "Camera access is unavailable."
+        }
+    }
+}
+
 struct QRCodeScannerView: UIViewRepresentable {
 
     let isScanningEnabled: Bool
     let onCode: (String) -> Void
     let onError: (String) -> Void
+    let onReady: () -> Void
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(onCode: onCode, onError: onError)
+        Coordinator(onCode: onCode, onError: onError, onReady: onReady)
     }
 
     func makeUIView(context: Context) -> ScannerPreviewView {
@@ -25,6 +40,7 @@ struct QRCodeScannerView: UIViewRepresentable {
 
     func updateUIView(_ uiView: ScannerPreviewView, context: Context) {
         context.coordinator.setScanningEnabled(isScanningEnabled)
+        context.coordinator.refreshAuthorization(previewView: uiView)
     }
 
     static func dismantleUIView(_ uiView: ScannerPreviewView, coordinator: Coordinator) {
@@ -37,32 +53,43 @@ struct QRCodeScannerView: UIViewRepresentable {
         private var previewLayer: AVCaptureVideoPreviewLayer?
         private let onCode: (String) -> Void
         private let onError: (String) -> Void
+        private let onReady: () -> Void
         private var isScanningEnabled = true
         private var isProcessingCode = false
 
-        init(onCode: @escaping (String) -> Void, onError: @escaping (String) -> Void) {
+        init(
+            onCode: @escaping (String) -> Void,
+            onError: @escaping (String) -> Void,
+            onReady: @escaping () -> Void
+        ) {
             self.onCode = onCode
             self.onError = onError
+            self.onReady = onReady
         }
 
         func attach(to view: ScannerPreviewView) {
-            switch AVCaptureDevice.authorizationStatus(for: .video) {
+            refreshAuthorization(previewView: view)
+        }
+
+        func refreshAuthorization(previewView: ScannerPreviewView) {
+            let authorization = AVCaptureDevice.authorizationStatus(for: .video)
+            switch authorization {
             case .authorized:
-                configureSessionIfNeeded(previewView: view)
+                configureSessionIfNeeded(previewView: previewView)
             case .notDetermined:
                 AVCaptureDevice.requestAccess(for: .video) { [weak self] granted in
                     DispatchQueue.main.async {
                         if granted {
-                            self?.configureSessionIfNeeded(previewView: view)
+                            self?.configureSessionIfNeeded(previewView: previewView)
                         } else {
                             self?.onError("Camera access is required to scan the viewer QR code. Enable it in Settings.")
                         }
                     }
                 }
             case .denied, .restricted:
-                onError("Camera access is required to scan the viewer QR code. Enable it in Settings.")
+                onError(QRCodeScannerAuthorization.errorMessage(for: authorization) ?? "Camera access is unavailable.")
             @unknown default:
-                onError("Camera access is unavailable.")
+                onError(QRCodeScannerAuthorization.errorMessage(for: authorization) ?? "Camera access is unavailable.")
             }
         }
 
@@ -118,6 +145,7 @@ struct QRCodeScannerView: UIViewRepresentable {
             let layer = AVCaptureVideoPreviewLayer(session: session)
             layer.videoGravity = .resizeAspectFill
             previewView.previewLayer = layer
+            onReady()
 
             DispatchQueue.global(qos: .userInitiated).async { [weak self] in
                 self?.session.startRunning()

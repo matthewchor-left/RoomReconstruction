@@ -5,18 +5,20 @@
 
 import SwiftUI
 
-private enum AppPhase {
+private enum AppPhase: Equatable {
     case pairing
     case scanning
 }
 
 struct ContentView: View {
 
+    @Environment(\.scenePhase) private var scenePhase
     @State private var arServiceContainer = ARServiceContainer()
     @State private var phase: AppPhase = .pairing
 
     var body: some View {
-        switch phase {
+        Group {
+            switch phase {
         case .pairing:
             ServerPairingView { roomURL in
                 arServiceContainer.roomBatchSync.remoteURLString = roomURL
@@ -27,6 +29,12 @@ struct ContentView: View {
                 arServiceContainer.stop()
                 phase = .pairing
             }
+        }
+        }
+        .onChange(of: scenePhase) { _, newPhase in
+            guard newPhase != .active, phase == .scanning else { return }
+            arServiceContainer.stop()
+            phase = .pairing
         }
     }
 }

@@ -1,3 +1,5 @@
+import ARKit
+import AVFoundation
 import XCTest
 @testable import RoomReconstruction
 
@@ -31,5 +33,19 @@ final class RoomReconstructionTests: XCTestCase {
         XCTAssertNotNil(RoomServerURL.parseRoomEndpoint("http://10.1.3.59:9527/api/v1/room"))
         XCTAssertNil(RoomServerURL.parseRoomEndpoint("http://10.1.3.59:9527/api/health"))
         XCTAssertNil(RoomServerURL.parseRoomEndpoint("http:///api/v1/room"))
+    }
+
+    func testCameraAuthorizationMessages() {
+        XCTAssertNil(QRCodeScannerAuthorization.errorMessage(for: .authorized))
+        XCTAssertEqual(
+            QRCodeScannerAuthorization.errorMessage(for: .denied),
+            "Camera access is required to scan the viewer QR code. Enable it in Settings."
+        )
+    }
+
+    func testWorldMappingStatusLabels() {
+        XCTAssertEqual(WorldMappingStatusLabel.protocolValue(.notAvailable), "not_available")
+        XCTAssertEqual(WorldMappingStatusLabel.displayValue(.notAvailable), "not available")
+        XCTAssertEqual(WorldMappingStatusLabel.displayValue(.mapped), "mapped")
     }
 }
