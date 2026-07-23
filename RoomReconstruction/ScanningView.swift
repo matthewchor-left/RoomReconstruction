@@ -9,6 +9,7 @@ import SwiftUI
 struct ScanningView: View {
 
     let arServiceContainer: ARServiceContainer
+    let onConnect: () -> Void
     let onDisconnect: () -> Void
 
     @State private var isUIVisible = true
@@ -220,79 +221,20 @@ struct ScanningView: View {
                 }
             }
 
-            Text(syncService.remoteURLString)
-                .font(.caption.monospaced())
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+            if syncService.isConnected {
+                connectedRoomSyncContent(
+                    autoFlushEnabled: autoFlushEnabled,
+                    syncService: syncService
+                )
+            } else {
+                Text("Not connected to viewer")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
 
-            Toggle("Auto sync every \(Int(syncService.flushInterval))s", isOn: autoFlushEnabled)
-
-            HStack {
-                Button("Sync now") {
-                    Task {
-                        await arServiceContainer.roomBatchSync.flush(container: arServiceContainer)
-                    }
+                Button("Connect to viewer") {
+                    onConnect()
                 }
                 .buttonStyle(.borderedProminent)
-                .disabled(syncService.isSyncing)
-
-                Button("Invoke Beta Estimator") {
-                    Task {
-                        await syncService.invokeBetaValueEstimator()
-                    }
-                }
-                .buttonStyle(.bordered)
-                .disabled(syncService.isSyncing || syncService.isInvokingBetaCalibration)
-
-                Button("Disconnect", role: .destructive) {
-                    onDisconnect()
-                }
-                .buttonStyle(.bordered)
-
-                Spacer()
-            }
-
-            Text("Pending point ops: \(arServiceContainer.pointSyncQueue.pendingCount)")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-
-            if let lastSyncLog = syncService.lastSyncLog {
-                Text(lastSyncLog.logLine)
-                    .font(.caption2.monospaced())
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-
-            if let lastSyncDate = syncService.lastSyncDate {
-                Text("Last sync: \(lastSyncDate.formatted(date: .omitted, time: .standard))")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            } else {
-                Text("Not synced yet")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-
-            if let error = syncService.lastSyncError {
-                Text(error)
-                    .font(.caption)
-                    .foregroundStyle(.red)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-
-            if syncService.isInvokingBetaCalibration {
-                Text("Requesting β calibration…")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            } else if let error = syncService.lastBetaCalibrationError {
-                Text("β calibration request failed: \(error)")
-                    .font(.caption)
-                    .foregroundStyle(.red)
-                    .fixedSize(horizontal: false, vertical: true)
-            } else if let date = syncService.lastBetaCalibrationRequestDate {
-                Text("β calibration requested: \(date.formatted(date: .omitted, time: .standard))")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -301,7 +243,91 @@ struct ScanningView: View {
         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 
+    @ViewBuilder
+    private func connectedRoomSyncContent(
+        autoFlushEnabled: Binding<Bool>,
+        syncService: RoomBatchSync
+    ) -> some View {
+        Text(syncService.remoteURLString)
+            .font(.caption.monospaced())
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+
+        Toggle("Auto sync every \(Int(syncService.flushInterval))s", isOn: autoFlushEnabled)
+
+        HStack {
+            Button("Sync now") {
+                Task {
+                    await arServiceContainer.roomBatchSync.flush(container: arServiceContainer)
+                }
+            }
+            .buttonStyle(.borderedProminent)
+            .disabled(syncService.isSyncing)
+
+            Button("Invoke Beta Estimator") {
+                Task {
+                    await syncService.invokeBetaValueEstimator()
+                }
+            }
+            .buttonStyle(.bordered)
+            .disabled(syncService.isSyncing || syncService.isInvokingBetaCalibration)
+
+            Button("Disconnect", role: .destructive) {
+                onDisconnect()
+            }
+            .buttonStyle(.bordered)
+
+            Spacer()
+        }
+
+        Text("Pending point ops: \(arServiceContainer.pointSyncQueue.pendingCount)")
+            .font(.caption)
+            .foregroundStyle(.secondary)
+
+        if let lastSyncLog = syncService.lastSyncLog {
+            Text(lastSyncLog.logLine)
+                .font(.caption2.monospaced())
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+
+        if let lastSyncDate = syncService.lastSyncDate {
+            Text("Last sync: \(lastSyncDate.formatted(date: .omitted, time: .standard))")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        } else {
+            Text("Not synced yet")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+
+        if let error = syncService.lastSyncError {
+            Text(error)
+                .font(.caption)
+                .foregroundStyle(.red)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+
+        if syncService.isInvokingBetaCalibration {
+            Text("Requesting β calibration…")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        } else if let error = syncService.lastBetaCalibrationError {
+            Text("β calibration request failed: \(error)")
+                .font(.caption)
+                .foregroundStyle(.red)
+                .fixedSize(horizontal: false, vertical: true)
+        } else if let date = syncService.lastBetaCalibrationRequestDate {
+            Text("β calibration requested: \(date.formatted(date: .omitted, time: .standard))")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+    }
+
     private func syncStatusColor(_ syncService: RoomBatchSync) -> Color {
+        if !syncService.isConnected {
+            return .gray
+        }
         if syncService.isSyncing {
             return .orange
         }

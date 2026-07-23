@@ -13,7 +13,11 @@ final class RoomBatchSync {
     static let defaultFlushInterval: TimeInterval = 0.5
 
     var remoteURLString = ""
-    var autoFlushEnabled = true
+    var autoFlushEnabled = false
+
+    var isConnected: Bool {
+        RoomServerURL.parseRoomEndpoint(remoteURLString) != nil
+    }
     var flushInterval = defaultFlushInterval
 
     private(set) var lastSyncDate: Date?
@@ -32,7 +36,7 @@ final class RoomBatchSync {
         flushTask = Task { [weak self, weak container] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(self?.flushInterval ?? Self.defaultFlushInterval))
-                guard let self, self.autoFlushEnabled, let container else { continue }
+                guard let self, self.autoFlushEnabled, self.isConnected, let container else { continue }
                 await self.flush(container: container)
             }
         }
@@ -79,10 +83,7 @@ final class RoomBatchSync {
 
     func flush(container: ARServiceContainer) async {
         guard !isSyncing else { return }
-        guard let url = RoomServerURL.parseRoomEndpoint(remoteURLString) else {
-            lastSyncError = "Invalid remote URL"
-            return
-        }
+        guard isConnected, let url = RoomServerURL.parseRoomEndpoint(remoteURLString) else { return }
 
         isSyncing = true
         defer { isSyncing = false }

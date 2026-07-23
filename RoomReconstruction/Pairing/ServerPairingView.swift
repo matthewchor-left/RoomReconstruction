@@ -8,11 +8,13 @@ import SwiftUI
 struct ServerPairingView: View {
 
     let onConnected: (String) -> Void
+    let onDismiss: () -> Void
 
     @State private var statusText = "Point your camera at the QR code on your computer"
     @State private var errorText: String?
     @State private var isVerifying = false
     @State private var isScannerEnabled = true
+    @State private var verifyTask: Task<Void, Never>?
 
     var body: some View {
         ZStack {
@@ -32,6 +34,22 @@ struct ServerPairingView: View {
             .ignoresSafeArea()
 
             VStack(spacing: 20) {
+                HStack {
+                    Button(action: onDismiss) {
+                        Image(systemName: "xmark")
+                            .font(.body.weight(.semibold))
+                            .foregroundStyle(.white)
+                            .frame(width: 36, height: 36)
+                            .background(.black.opacity(0.45))
+                            .clipShape(Circle())
+                    }
+                    .accessibilityLabel("Close")
+
+                    Spacer()
+                }
+                .padding(.horizontal, 16)
+                .padding(.top, 8)
+
                 VStack(spacing: 8) {
                     Text("Connect to viewer")
                         .font(.title2.weight(.semibold))
@@ -43,7 +61,7 @@ struct ServerPairingView: View {
                         .multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                .padding(.top, 48)
+                .padding(.top, 8)
 
                 Spacer()
 
@@ -90,6 +108,10 @@ struct ServerPairingView: View {
                 .padding(.bottom, 32)
             }
         }
+        .onDisappear {
+            verifyTask?.cancel()
+            verifyTask = nil
+        }
     }
 
     private func handleScannedCode(_ code: String) {
@@ -106,13 +128,16 @@ struct ServerPairingView: View {
         errorText = nil
         statusText = "Checking server…"
 
-        Task {
+        verifyTask?.cancel()
+        verifyTask = Task {
             do {
                 try await RoomBatchSync.verifyConnection(roomURL: roomURL)
+                guard !Task.isCancelled else { return }
                 await MainActor.run {
                     onConnected(roomURL.absoluteString)
                 }
             } catch {
+                guard !Task.isCancelled else { return }
                 await MainActor.run {
                     isVerifying = false
                     statusText = "Point your camera at the QR code on your computer"
@@ -144,5 +169,5 @@ struct ServerPairingView: View {
 }
 
 #Preview {
-    ServerPairingView { _ in }
+    ServerPairingView(onConnected: { _ in }, onDismiss: {})
 }

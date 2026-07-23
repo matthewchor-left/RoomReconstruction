@@ -22,6 +22,8 @@ final class ARServiceContainer {
 
     private let sessionService = ARSessionService()
     private let delegateMultiplexer = ARSessionDelegateMultiplexer()
+    private var activeConfiguration: ARWorldTrackingConfiguration?
+    private var isSessionPausedForHandoff = false
     private var syncSessionId = UUID()
     private var syncSequence = 0
 
@@ -58,12 +60,30 @@ final class ARServiceContainer {
             detectionObjects: objectDetection.detectionObjects,
             detectionImages: imageTracking.detectionImages
         )
+        activeConfiguration = configuration
+        isSessionPausedForHandoff = false
         sessionService.run(configuration, delegate: delegateMultiplexer)
         roomBatchSync.start(with: self)
     }
 
+    /// Pauses ARKit while another capture session (e.g. QR scanner) uses the camera.
+    func pauseForExternalCamera() {
+        guard !isSessionPausedForHandoff else { return }
+        sessionService.pause()
+        isSessionPausedForHandoff = true
+    }
+
+    /// Resumes the existing AR session without resetting tracking or sync state.
+    func resumeAfterExternalCamera() {
+        guard isSessionPausedForHandoff, let configuration = activeConfiguration else { return }
+        sessionService.run(configuration, delegate: delegateMultiplexer, options: [])
+        isSessionPausedForHandoff = false
+    }
+
     func stop() {
         roomBatchSync.stop()
+        activeConfiguration = nil
+        isSessionPausedForHandoff = false
         pointSyncQueue.reset()
         planeSyncQueue.reset()
         syncSessionId = UUID()

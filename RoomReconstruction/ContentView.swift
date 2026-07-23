@@ -5,37 +5,51 @@
 
 import SwiftUI
 
-private enum AppPhase: Equatable {
-    case pairing
-    case scanning
-}
-
 struct ContentView: View {
 
     @Environment(\.scenePhase) private var scenePhase
     @State private var arServiceContainer = ARServiceContainer()
-    @State private var phase: AppPhase = .pairing
+    @State private var showPairing = false
 
     var body: some View {
-        Group {
-            switch phase {
-        case .pairing:
-            ServerPairingView { roomURL in
-                arServiceContainer.roomBatchSync.remoteURLString = roomURL
-                phase = .scanning
-            }
-        case .scanning:
-            ScanningView(arServiceContainer: arServiceContainer) {
-                arServiceContainer.stop()
-                phase = .pairing
-            }
+        ScanningView(
+            arServiceContainer: arServiceContainer,
+            onConnect: { showPairing = true },
+            onDisconnect: disconnectFromServer
+        )
+        .fullScreenCover(isPresented: $showPairing) {
+            ServerPairingView(
+                onConnected: { roomURL in
+                    arServiceContainer.roomBatchSync.remoteURLString = roomURL
+                    arServiceContainer.roomBatchSync.autoFlushEnabled = true
+                    showPairing = false
+                },
+                onDismiss: { showPairing = false }
+            )
         }
+        .onChange(of: showPairing) { _, isPresented in
+            if isPresented {
+                arServiceContainer.pauseForExternalCamera()
+            } else {
+                arServiceContainer.resumeAfterExternalCamera()
+            }
         }
         .onChange(of: scenePhase) { _, newPhase in
-            guard newPhase != .active, phase == .scanning else { return }
-            arServiceContainer.stop()
-            phase = .pairing
+            guard !showPairing else { return }
+            switch newPhase {
+            case .active:
+                arServiceContainer.resumeAfterExternalCamera()
+            case .background, .inactive:
+                arServiceContainer.pauseForExternalCamera()
+            @unknown default:
+                break
+            }
         }
+    }
+
+    private func disconnectFromServer() {
+        arServiceContainer.roomBatchSync.remoteURLString = ""
+        arServiceContainer.roomBatchSync.autoFlushEnabled = false
     }
 }
 
