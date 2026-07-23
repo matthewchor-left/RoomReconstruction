@@ -189,6 +189,15 @@ final class RoomReconstructionTests: XCTestCase {
         XCTAssertEqual(center?[2], 1.0 / 3.0, accuracy: 0.001)
     }
 
+    func testDisplayScaleEstimatorUsesFullHeightTagLayout() {
+        let estimate = DisplayScaleEstimator.estimate(seedPhysicalWidth: 0.30, estimatedScaleFactor: 1.12)
+
+        XCTAssertEqual(Double(estimate.measuredTagSizeM), 0.336, accuracy: 0.001)
+        XCTAssertEqual(Double(estimate.displayHeightM), 0.336, accuracy: 0.001)
+        XCTAssertEqual(Double(estimate.displayWidthM), 0.336 * (1920.0 / 1080.0), accuracy: 0.001)
+        XCTAssertEqual(Double(estimate.displayDiagonalM), Double(estimate.displayHeightM) * sqrt(337) / 9, accuracy: 0.001)
+    }
+
     func testPlayingAreaCaptureStartsAndCancelsWithoutARView() {
         let service = PlayingAreaCaptureService()
         let floor = FloorPlaneInfo(

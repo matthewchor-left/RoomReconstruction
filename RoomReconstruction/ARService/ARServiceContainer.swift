@@ -15,7 +15,7 @@ final class ARServiceContainer {
     let playingAreaCapture = PlayingAreaCaptureService()
     let featurePointCloud = FeaturePointCloudService()
     let objectDetection = ObjectDetectionService()
-    let imageTracking = ImageTrackingService()
+    let screenDetection = ScreenDetectionService()
     let roomBatchSync = RoomBatchSync()
     let pointSyncQueue = PointSyncQueue()
     let planeSyncQueue = PlaneSyncQueue()
@@ -46,21 +46,21 @@ final class ARServiceContainer {
         }
         featurePointCloud.bind(arView: arView, session: session, pointSyncQueue: pointSyncQueue)
         objectDetection.bind(arView: arView)
-        imageTracking.bind(arView: arView)
+        screenDetection.bind(arView: arView)
 
         delegateMultiplexer.setHandlers([
             planeDetection,
             playingAreaCapture,
             featurePointCloud,
             objectDetection,
-            imageTracking
+            screenDetection
         ])
 
         let configuration = sessionService.makePlaneDetectionConfiguration(
             detectHorizontal: true,
             detectVertical: true,
             detectionObjects: objectDetection.detectionObjects,
-            detectionImages: imageTracking.detectionImages
+            detectionImages: screenDetection.detectionImages
         )
         activeConfiguration = configuration
         qrPairingPauseActive = false
@@ -114,7 +114,7 @@ final class ARServiceContainer {
         playingAreaCapture.unbind()
         featurePointCloud.unbind()
         objectDetection.unbind()
-        imageTracking.unbind()
+        screenDetection.unbind()
         delegateMultiplexer.setHandlers([])
         sessionService.detach()
     }

@@ -30,8 +30,8 @@ struct ScanningView: View {
         arServiceContainer.objectDetection.state
     }
 
-    private var imageState: ImageTrackingState {
-        arServiceContainer.imageTracking.state
+    private var screenState: ScreenDetectionState {
+        arServiceContainer.screenDetection.state
     }
 
     private var roomBatchSync: RoomBatchSync {
@@ -62,7 +62,7 @@ struct ScanningView: View {
                                 syncService: syncService
                             )
                             objectDetectionCard
-                            imageTrackingCard
+                            screenDetectionCard
                             statusCard
                             playingAreaCard
                             planeColorLegend
@@ -115,48 +115,48 @@ struct ScanningView: View {
         .accessibilityLabel(isUIVisible ? "Hide UI" : "Show UI")
     }
 
-    private var imageHeadline: String {
-        if let detectedImage = imageState.detectedImage {
-            return detectedImage.isTracked ? "Nex logo image" : "Nex logo image (lost)"
+    private var screenHeadline: String {
+        if let detectedScreen = screenState.detectedScreen {
+            return detectedScreen.isTracked ? "External display" : "External display (lost)"
         }
-        return imageState.isReferenceImageLoaded ? "Image tracking" : "Image tracking (setup error)"
+        return screenState.isReferenceImageLoaded ? "Screen detection" : "Screen detection (setup error)"
     }
 
-    private var imageStatusColor: Color {
-        guard imageState.isDetected else {
-            return imageState.isReferenceImageLoaded ? .gray : .red
+    private var screenStatusColor: Color {
+        guard screenState.isDetected else {
+            return screenState.isReferenceImageLoaded ? .gray : .red
         }
-        return imageState.detectedImage?.isTracked == true ? .purple : .yellow
+        return screenState.detectedScreen?.isTracked == true ? .teal : .yellow
     }
 
-    private var imageTrackingCard: some View {
+    private var screenDetectionCard: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
                 Circle()
-                    .fill(imageStatusColor)
+                    .fill(screenStatusColor)
                     .frame(width: 10, height: 10)
 
-                Text(imageHeadline)
+                Text(screenHeadline)
                     .font(.headline)
             }
 
-            Text(imageState.statusText)
+            Text(screenState.statusText)
                 .font(.subheadline)
                 .foregroundStyle(.primary)
                 .fixedSize(horizontal: false, vertical: true)
 
-            if let detectedImage = imageState.detectedImage {
+            if let detectedScreen = screenState.detectedScreen {
                 Text(String(
-                    format: "%@  %.1f × %.1f cm%@",
-                    detectedImage.name,
-                    detectedImage.physicalSize.x * 100,
-                    detectedImage.physicalSize.y * 100,
-                    detectedImage.isTracked ? "" : "  (tracking paused)"
+                    format: "%.0f\" diag  %.0f × %.0f cm%@",
+                    detectedScreen.scaleEstimate.displayDiagonalM * 39.3701,
+                    detectedScreen.displaySize.x * 100,
+                    detectedScreen.displaySize.y * 100,
+                    detectedScreen.isTracked ? "" : "  (tracking paused)"
                 ))
                 .font(.caption)
                 .foregroundStyle(.secondary)
-            } else if imageState.isReferenceImageLoaded {
-                Text("Scale estimated automatically from the detected image")
+            } else if screenState.isReferenceImageLoaded {
+                Text("Display size estimated from the AprilTag via ARKit auto scale")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -522,7 +522,7 @@ struct ScanningView: View {
             Text("How to scan")
                 .font(.subheadline.weight(.semibold))
 
-            Text("1. Point the camera at the Nex logo image or scanned playground object")
+            Text("1. Point the camera at the external display AprilTag or scanned playground object")
             Text("2. Point the camera at floors and walls")
             Text("3. Move the phone slowly to scan horizontal and vertical surfaces")
             Text("4. Keep the room well lit")

@@ -1,5 +1,5 @@
 //
-//  NexLogoReferenceImage.swift
+//  AprilTagReferenceImage.swift
 //  RoomReconstruction
 //
 
@@ -7,13 +7,13 @@ import ARKit
 import ImageIO
 import UIKit
 
-enum NexLogoReferenceImage {
+enum AprilTagReferenceImage {
 
-    static let resourceName = "nex_logo"
-    static let fileExtension = "jpg"
+    static let resourceName = "AprilTag-tag36h11-ID0"
+    static let fileExtension = "png"
 
     /// Seed width for ARKit when `automaticImageScaleEstimationEnabled` is on.
-    static let physicalWidth: CGFloat = 0.10
+    static let physicalWidth: CGFloat = 0.30
 
     static func load() throws -> ARReferenceImage {
         guard let url = Bundle.main.url(forResource: resourceName, withExtension: fileExtension),
@@ -53,7 +53,7 @@ enum NexLogoReferenceImage {
         var errorDescription: String? {
             switch self {
             case .notFound:
-                return "nex_logo.jpg not found in app bundle"
+                return "\(resourceName).\(fileExtension) not found in app bundle"
             }
         }
     }

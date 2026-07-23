@@ -1,8 +1,8 @@
 //
-//  ImageTrackingService.swift
+//  ScreenDetectionService.swift
 //  RoomReconstruction
 //
-//  Detects the bundled Nex logo reference image and visualizes it in the AR scene.
+//  Detects the AprilTag on an external display and estimates display size via ARKit auto scale.
 //
 
 import ARKit
@@ -11,14 +11,14 @@ import RealityKit
 import UIKit
 
 @Observable
-final class ImageTrackingService: NSObject {
+final class ScreenDetectionService: NSObject {
 
-    private(set) var state = ImageTrackingState.searching
+    private(set) var state = ScreenDetectionState.searching
 
     private weak var arView: ARView?
     private var referenceImage: ARReferenceImage?
-    private var imageEntities: [UUID: AnchorEntity] = [:]
-    private var imageBorderSizes: [UUID: SIMD2<Float>] = [:]
+    private var displayEntities: [UUID: AnchorEntity] = [:]
+    private var displayExtents: [UUID: SIMD2<Float>] = [:]
 
     var detectionImages: Set<ARReferenceImage> {
         guard let referenceImage else { return [] }
@@ -42,30 +42,30 @@ final class ImageTrackingService: NSObject {
 
     private func loadReferenceImageIfNeeded() {
         do {
-            referenceImage = try NexLogoReferenceImage.load()
-            let physicalSize = referenceImage!.physicalSize
-            state = ImageTrackingState(
-                statusText: "Point camera at the Nex logo image",
+            referenceImage = try AprilTagReferenceImage.load()
+            let seedWidth = Float(AprilTagReferenceImage.physicalWidth)
+            state = ScreenDetectionState(
+                statusText: searchingStatusText,
                 isDetected: false,
                 isReferenceImageLoaded: true,
-                referencePhysicalSize: SIMD2(Float(physicalSize.width), Float(physicalSize.height)),
-                detectedImage: nil
+                seedPhysicalWidth: seedWidth,
+                detectedScreen: nil
             )
         } catch {
             referenceImage = nil
-            state = ImageTrackingState(
+            state = ScreenDetectionState(
                 statusText: error.localizedDescription,
                 isDetected: false,
                 isReferenceImageLoaded: false,
-                referencePhysicalSize: nil,
-                detectedImage: nil
+                seedPhysicalWidth: nil,
+                detectedScreen: nil
             )
         }
     }
 
     private var searchingStatusText: String {
         state.isReferenceImageLoaded
-            ? "Point camera at the Nex logo image"
+            ? "Point camera at the external display AprilTag"
             : state.statusText
     }
 
@@ -75,14 +75,14 @@ final class ImageTrackingService: NSObject {
         guard let arView else { return }
 
         for imageAnchor in imageAnchors {
-            addImageEntityIfNeeded(for: imageAnchor, in: arView)
+            addDisplayEntityIfNeeded(for: imageAnchor, in: arView)
             updateState(with: imageAnchor)
         }
     }
 
     private func handleImageAnchorsUpdated(_ imageAnchors: [ARImageAnchor]) {
         for imageAnchor in imageAnchors {
-            updateImageEntityIfNeeded(for: imageAnchor)
+            updateDisplayEntityIfNeeded(for: imageAnchor)
             updateState(with: imageAnchor)
         }
     }
@@ -92,100 +92,104 @@ final class ImageTrackingService: NSObject {
 
         for imageAnchor in removedImageAnchors {
             let id = imageAnchor.identifier
-            imageBorderSizes.removeValue(forKey: id)
-            if let entity = imageEntities.removeValue(forKey: id) {
+            displayExtents.removeValue(forKey: id)
+            if let entity = displayEntities.removeValue(forKey: id) {
                 arView.scene.removeAnchor(entity)
             }
         }
 
-        if imageEntities.isEmpty {
-            state = ImageTrackingState(
+        if displayEntities.isEmpty {
+            state = ScreenDetectionState(
                 statusText: searchingStatusText,
                 isDetected: false,
                 isReferenceImageLoaded: state.isReferenceImageLoaded,
-                referencePhysicalSize: state.referencePhysicalSize,
-                detectedImage: nil
+                seedPhysicalWidth: state.seedPhysicalWidth,
+                detectedScreen: nil
             )
         }
     }
 
-    private func addImageEntityIfNeeded(for imageAnchor: ARImageAnchor, in arView: ARView) {
-        guard imageEntities[imageAnchor.identifier] == nil else { return }
+    private func addDisplayEntityIfNeeded(for imageAnchor: ARImageAnchor, in arView: ARView) {
+        guard displayEntities[imageAnchor.identifier] == nil else { return }
+        guard let estimate = scaleEstimate(for: imageAnchor) else { return }
 
         let anchorEntity = AnchorEntity(anchor: imageAnchor)
-        anchorEntity.addChild(makeImageBorder(for: imageAnchor))
+        anchorEntity.addChild(makeDisplayBorder(estimate: estimate))
         arView.scene.addAnchor(anchorEntity)
-        imageEntities[imageAnchor.identifier] = anchorEntity
-        imageBorderSizes[imageAnchor.identifier] = SIMD2(
-            Float(imageAnchor.referenceImage.physicalSize.width),
-            Float(imageAnchor.referenceImage.physicalSize.height)
-        )
+        displayEntities[imageAnchor.identifier] = anchorEntity
+        displayExtents[imageAnchor.identifier] = SIMD2(estimate.displayWidthM, estimate.displayHeightM)
     }
 
-    private func updateImageEntityIfNeeded(for imageAnchor: ARImageAnchor) {
-        guard let anchorEntity = imageEntities[imageAnchor.identifier] else { return }
+    private func updateDisplayEntityIfNeeded(for imageAnchor: ARImageAnchor) {
+        guard let anchorEntity = displayEntities[imageAnchor.identifier],
+              let estimate = scaleEstimate(for: imageAnchor)
+        else { return }
 
-        let physicalSize = imageAnchor.referenceImage.physicalSize
-        let size = SIMD2(Float(physicalSize.width), Float(physicalSize.height))
-        guard imageBorderSizes[imageAnchor.identifier] != size else { return }
+        let size = SIMD2(estimate.displayWidthM, estimate.displayHeightM)
+        guard displayExtents[imageAnchor.identifier] != size else { return }
 
         anchorEntity.children.removeAll()
-        anchorEntity.addChild(makeImageBorder(for: imageAnchor))
-        imageBorderSizes[imageAnchor.identifier] = size
+        anchorEntity.addChild(makeDisplayBorder(estimate: estimate))
+        displayExtents[imageAnchor.identifier] = size
     }
 
     /// ARImageAnchor local space: image lies in the XZ plane; +Y is the surface normal.
-    private func makeImageBorder(for imageAnchor: ARImageAnchor) -> Entity {
-        let physicalSize = imageAnchor.referenceImage.physicalSize
-        let width = Float(physicalSize.width)
-        let height = Float(physicalSize.height)
-
-        return ObjectBoundingBoxFactory.makeWireframeBox(
+    private func makeDisplayBorder(estimate: DisplayScaleEstimate) -> Entity {
+        ObjectBoundingBoxFactory.makeWireframeBox(
             center: .zero,
-            extent: SIMD3(width, 0.002, height),
-            color: .systemPurple
+            extent: SIMD3(estimate.displayWidthM, 0.002, estimate.displayHeightM),
+            color: .systemTeal
+        )
+    }
+
+    private func scaleEstimate(for imageAnchor: ARImageAnchor) -> DisplayScaleEstimate? {
+        guard let seedPhysicalWidth = state.seedPhysicalWidth else { return nil }
+        let scaleFactor = Float(imageAnchor.estimatedScaleFactor)
+        guard scaleFactor > 0 else { return nil }
+        return DisplayScaleEstimator.estimate(
+            seedPhysicalWidth: seedPhysicalWidth,
+            estimatedScaleFactor: scaleFactor
         )
     }
 
     private func updateState(with imageAnchor: ARImageAnchor) {
-        let name = imageAnchor.referenceImage.name ?? NexLogoReferenceImage.resourceName
-        let physicalSize = imageAnchor.referenceImage.physicalSize
+        guard let estimate = scaleEstimate(for: imageAnchor) else { return }
 
-        state = ImageTrackingState(
+        state = ScreenDetectionState(
             statusText: imageAnchor.isTracked
-                ? "Nex logo image tracked"
-                : "Image lost — point camera back at the Nex logo",
+                ? "External display tracked"
+                : "Display lost — point camera back at the AprilTag",
             isDetected: true,
             isReferenceImageLoaded: true,
-            referencePhysicalSize: state.referencePhysicalSize,
-            detectedImage: DetectedImageInfo(
+            seedPhysicalWidth: state.seedPhysicalWidth,
+            detectedScreen: DetectedScreenInfo(
                 id: imageAnchor.identifier,
-                name: name,
                 transform: imageAnchor.transform,
-                physicalSize: SIMD2(Float(physicalSize.width), Float(physicalSize.height)),
-                isTracked: imageAnchor.isTracked
+                displaySize: SIMD2(estimate.displayWidthM, estimate.displayHeightM),
+                isTracked: imageAnchor.isTracked,
+                scaleEstimate: estimate
             )
         )
     }
 
     private func clearVisualization() {
         guard let arView else {
-            imageEntities.removeAll()
-            imageBorderSizes.removeAll()
+            displayEntities.removeAll()
+            displayExtents.removeAll()
             return
         }
 
-        for entity in imageEntities.values {
+        for entity in displayEntities.values {
             arView.scene.removeAnchor(entity)
         }
-        imageEntities.removeAll()
-        imageBorderSizes.removeAll()
+        displayEntities.removeAll()
+        displayExtents.removeAll()
     }
 }
 
 // MARK: - ARSessionDelegate
 
-extension ImageTrackingService: ARSessionDelegate {
+extension ScreenDetectionService: ARSessionDelegate {
 
     func session(_ session: ARSession, didAdd anchors: [ARAnchor]) {
         let imageAnchors = anchors.compactMap { $0 as? ARImageAnchor }
@@ -216,37 +220,37 @@ extension ImageTrackingService: ARSessionDelegate {
 
     func session(_ session: ARSession, didFailWithError error: Error) {
         MainThread.perform {
-            self.state = ImageTrackingState(
-                statusText: "Image tracking failed: \(error.localizedDescription)",
+            self.state = ScreenDetectionState(
+                statusText: "Screen detection failed: \(error.localizedDescription)",
                 isDetected: false,
                 isReferenceImageLoaded: self.referenceImage != nil,
-                referencePhysicalSize: self.state.referencePhysicalSize,
-                detectedImage: nil
+                seedPhysicalWidth: self.state.seedPhysicalWidth,
+                detectedScreen: nil
             )
         }
     }
 
     func sessionWasInterrupted(_ session: ARSession) {
         MainThread.perform {
-            self.state = ImageTrackingState(
+            self.state = ScreenDetectionState(
                 statusText: "AR session interrupted",
                 isDetected: false,
                 isReferenceImageLoaded: self.referenceImage != nil,
-                referencePhysicalSize: self.state.referencePhysicalSize,
-                detectedImage: nil
+                seedPhysicalWidth: self.state.seedPhysicalWidth,
+                detectedScreen: nil
             )
         }
     }
 
     func sessionInterruptionEnded(_ session: ARSession) {
         MainThread.perform {
-            if self.imageEntities.isEmpty {
-                self.state = ImageTrackingState(
+            if self.displayEntities.isEmpty {
+                self.state = ScreenDetectionState(
                     statusText: self.searchingStatusText,
                     isDetected: false,
                     isReferenceImageLoaded: self.referenceImage != nil,
-                    referencePhysicalSize: self.state.referencePhysicalSize,
-                    detectedImage: nil
+                    seedPhysicalWidth: self.state.seedPhysicalWidth,
+                    detectedScreen: nil
                 )
             }
         }
