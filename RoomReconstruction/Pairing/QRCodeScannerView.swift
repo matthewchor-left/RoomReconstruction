@@ -82,14 +82,14 @@ struct QRCodeScannerView: UIViewRepresentable {
                         if granted {
                             self?.configureSessionIfNeeded(previewView: previewView)
                         } else {
-                            self?.onError("Camera access is required to scan the viewer QR code. Enable it in Settings.")
+                            self?.deliverError("Camera access is required to scan the viewer QR code. Enable it in Settings.")
                         }
                     }
                 }
             case .denied, .restricted:
-                onError(QRCodeScannerAuthorization.errorMessage(for: authorization) ?? "Camera access is unavailable.")
+                deliverError(QRCodeScannerAuthorization.errorMessage(for: authorization) ?? "Camera access is unavailable.")
             @unknown default:
-                onError(QRCodeScannerAuthorization.errorMessage(for: authorization) ?? "Camera access is unavailable.")
+                deliverError(QRCodeScannerAuthorization.errorMessage(for: authorization) ?? "Camera access is unavailable.")
             }
         }
 
@@ -126,7 +126,7 @@ struct QRCodeScannerView: UIViewRepresentable {
                   session.canAddInput(input)
             else {
                 session.commitConfiguration()
-                onError("Could not access the camera for QR scanning.")
+                deliverError("Could not access the camera for QR scanning.")
                 return
             }
             session.addInput(input)
@@ -134,7 +134,7 @@ struct QRCodeScannerView: UIViewRepresentable {
             let output = AVCaptureMetadataOutput()
             guard session.canAddOutput(output) else {
                 session.commitConfiguration()
-                onError("Could not configure QR scanning.")
+                deliverError("Could not configure QR scanning.")
                 return
             }
             session.addOutput(output)
@@ -145,7 +145,7 @@ struct QRCodeScannerView: UIViewRepresentable {
             let layer = AVCaptureVideoPreviewLayer(session: session)
             layer.videoGravity = .resizeAspectFill
             previewView.previewLayer = layer
-            onReady()
+            deliverReady()
 
             DispatchQueue.global(qos: .userInitiated).async { [weak self] in
                 self?.session.startRunning()
@@ -167,6 +167,19 @@ struct QRCodeScannerView: UIViewRepresentable {
 
             isProcessingCode = true
             onCode(value)
+        }
+
+        /// UIViewRepresentable may call back during `updateUIView`; defer to the next run loop.
+        private func deliverReady() {
+            DispatchQueue.main.async { [onReady] in
+                onReady()
+            }
+        }
+
+        private func deliverError(_ message: String) {
+            DispatchQueue.main.async { [onError] in
+                onError(message)
+            }
         }
     }
 }

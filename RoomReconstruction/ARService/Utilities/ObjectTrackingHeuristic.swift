@@ -13,7 +13,7 @@ import UIKit
 enum ObjectTrackingHeuristic {
 
     static func interfaceOrientation(for view: ARView) -> UIInterfaceOrientation {
-        view.window?.windowScene?.interfaceOrientation ?? .portrait
+        view.window?.windowScene?.effectiveGeometry.interfaceOrientation ?? .portrait
     }
 
     static func isAnchorVisible(
