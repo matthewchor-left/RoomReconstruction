@@ -10,11 +10,12 @@ struct ContentView: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var arServiceContainer = ARServiceContainer()
     @State private var showPairing = false
+    @State private var handoffTask: Task<Void, Never>?
 
     var body: some View {
         ScanningView(
             arServiceContainer: arServiceContainer,
-            onConnect: { showPairing = true },
+            onConnect: beginQRPairing,
             onDisconnect: disconnectFromServer
         )
         .fullScreenCover(isPresented: $showPairing) {
@@ -24,26 +25,43 @@ struct ContentView: View {
                     arServiceContainer.roomBatchSync.autoFlushEnabled = true
                     showPairing = false
                 },
-                onDismiss: { showPairing = false }
+                onDismiss: { showPairing = false },
+                onPairingEnded: finishQRPairing
             )
-        }
-        .onChange(of: showPairing) { _, isPresented in
-            if isPresented {
-                arServiceContainer.pauseForExternalCamera()
-            } else {
-                arServiceContainer.resumeAfterExternalCamera()
-            }
         }
         .onChange(of: scenePhase) { _, newPhase in
             guard !showPairing else { return }
             switch newPhase {
             case .active:
-                arServiceContainer.resumeAfterExternalCamera()
-            case .background, .inactive:
-                arServiceContainer.pauseForExternalCamera()
+                handoffTask?.cancel()
+                handoffTask = Task { @MainActor in
+                    await arServiceContainer.endBackgroundPause()
+                }
+            case .background:
+                arServiceContainer.beginBackgroundPause()
+            case .inactive:
+                break
             @unknown default:
                 break
             }
+        }
+    }
+
+    private func beginQRPairing() {
+        handoffTask?.cancel()
+        handoffTask = Task { @MainActor in
+            arServiceContainer.beginQRPairingPause()
+            try? await Task.sleep(for: .milliseconds(300))
+            guard !Task.isCancelled else { return }
+            showPairing = true
+        }
+    }
+
+    /// Called only after the pairing UI (and QR capture session, if any) has torn down.
+    private func finishQRPairing() {
+        handoffTask?.cancel()
+        handoffTask = Task { @MainActor in
+            await arServiceContainer.endQRPairingPause()
         }
     }
 

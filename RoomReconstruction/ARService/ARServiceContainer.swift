@@ -24,6 +24,8 @@ final class ARServiceContainer {
     private let delegateMultiplexer = ARSessionDelegateMultiplexer()
     private var activeConfiguration: ARWorldTrackingConfiguration?
     private var isSessionPausedForHandoff = false
+    private var qrPairingPauseActive = false
+    private var backgroundPauseActive = false
     private var syncSessionId = UUID()
     private var syncSequence = 0
 
@@ -61,28 +63,48 @@ final class ARServiceContainer {
             detectionImages: imageTracking.detectionImages
         )
         activeConfiguration = configuration
+        qrPairingPauseActive = false
+        backgroundPauseActive = false
         isSessionPausedForHandoff = false
         sessionService.run(configuration, delegate: delegateMultiplexer)
         roomBatchSync.start(with: self)
     }
 
-    /// Pauses ARKit while another capture session (e.g. QR scanner) uses the camera.
-    func pauseForExternalCamera() {
-        guard !isSessionPausedForHandoff else { return }
-        sessionService.pause()
-        isSessionPausedForHandoff = true
+    /// Pauses ARKit before the QR pairing UI acquires the camera.
+    func beginQRPairingPause() {
+        qrPairingPauseActive = true
+        pauseSessionIfNeeded()
     }
 
-    /// Resumes the existing AR session without resetting tracking or sync state.
-    func resumeAfterExternalCamera() {
-        guard isSessionPausedForHandoff, let configuration = activeConfiguration else { return }
-        sessionService.run(configuration, delegate: delegateMultiplexer, options: [])
-        isSessionPausedForHandoff = false
+    /// Resumes ARKit after the QR scanner has fully released the camera.
+    @MainActor
+    func endQRPairingPause() async {
+        guard qrPairingPauseActive else { return }
+        qrPairingPauseActive = false
+        guard !backgroundPauseActive else { return }
+        await resumeSessionWithRetry()
+    }
+
+    func beginBackgroundPause() {
+        guard !qrPairingPauseActive else { return }
+        guard !backgroundPauseActive else { return }
+        backgroundPauseActive = true
+        pauseSessionIfNeeded()
+    }
+
+    @MainActor
+    func endBackgroundPause() async {
+        guard !qrPairingPauseActive else { return }
+        guard backgroundPauseActive else { return }
+        backgroundPauseActive = false
+        await resumeSessionWithRetry()
     }
 
     func stop() {
         roomBatchSync.stop()
         activeConfiguration = nil
+        qrPairingPauseActive = false
+        backgroundPauseActive = false
         isSessionPausedForHandoff = false
         pointSyncQueue.reset()
         planeSyncQueue.reset()
@@ -126,5 +148,37 @@ final class ARServiceContainer {
     func restorePlaneOps(_ ops: [PlaneOp], for sessionID: String) {
         guard isCurrentSession(sessionID) else { return }
         planeSyncQueue.restore(ops)
+    }
+
+    private func pauseSessionIfNeeded() {
+        guard !isSessionPausedForHandoff else { return }
+        if let arView = sessionService.arView {
+            arView.session.pause()
+        } else {
+            sessionService.pause()
+        }
+        isSessionPausedForHandoff = true
+    }
+
+    @MainActor
+    private func resumeSessionWithRetry() async {
+        guard isSessionPausedForHandoff, let configuration = activeConfiguration else { return }
+
+        for attempt in 0..<10 {
+            sessionService.run(configuration, delegate: delegateMultiplexer, options: [])
+
+            let delayMs = 200 + attempt * 75
+            try? await Task.sleep(for: .milliseconds(delayMs))
+
+            if sessionService.session?.currentFrame != nil {
+                isSessionPausedForHandoff = false
+                return
+            }
+
+            sessionService.pause()
+        }
+
+        sessionService.run(configuration, delegate: delegateMultiplexer, options: [])
+        isSessionPausedForHandoff = false
     }
 }

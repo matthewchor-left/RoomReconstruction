@@ -27,9 +27,10 @@ struct QRCodeScannerView: UIViewRepresentable {
     let onCode: (String) -> Void
     let onError: (String) -> Void
     let onReady: () -> Void
+    let onStopped: () -> Void
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(onCode: onCode, onError: onError, onReady: onReady)
+        Coordinator(onCode: onCode, onError: onError, onReady: onReady, onStopped: onStopped)
     }
 
     func makeUIView(context: Context) -> ScannerPreviewView {
@@ -44,27 +45,35 @@ struct QRCodeScannerView: UIViewRepresentable {
     }
 
     static func dismantleUIView(_ uiView: ScannerPreviewView, coordinator: Coordinator) {
-        coordinator.detach()
+        coordinator.detach(onComplete: coordinator.onStopped)
     }
 
     final class Coordinator: NSObject, AVCaptureMetadataOutputObjectsDelegate {
+
+        private static let maxConfigureAttempts = 8
+        private static let configureRetryDelay: TimeInterval = 0.15
+        private static let cameraReleaseDelay: TimeInterval = 0.15
 
         private let session = AVCaptureSession()
         private var previewLayer: AVCaptureVideoPreviewLayer?
         private let onCode: (String) -> Void
         private let onError: (String) -> Void
         private let onReady: () -> Void
+        let onStopped: () -> Void
         private var isScanningEnabled = true
         private var isProcessingCode = false
+        private var isSessionConfigured = false
 
         init(
             onCode: @escaping (String) -> Void,
             onError: @escaping (String) -> Void,
-            onReady: @escaping () -> Void
+            onReady: @escaping () -> Void,
+            onStopped: @escaping () -> Void
         ) {
             self.onCode = onCode
             self.onError = onError
             self.onReady = onReady
+            self.onStopped = onStopped
         }
 
         func attach(to view: ScannerPreviewView) {
@@ -93,12 +102,29 @@ struct QRCodeScannerView: UIViewRepresentable {
             }
         }
 
-        func detach() {
+        func detach(onComplete: @escaping () -> Void) {
             if session.isRunning {
                 session.stopRunning()
             }
+
+            if isSessionConfigured {
+                session.beginConfiguration()
+                for input in session.inputs {
+                    session.removeInput(input)
+                }
+                for output in session.outputs {
+                    session.removeOutput(output)
+                }
+                session.commitConfiguration()
+                isSessionConfigured = false
+            }
+
             previewLayer?.removeFromSuperlayer()
             previewLayer = nil
+
+            DispatchQueue.main.asyncAfter(deadline: .now() + Self.cameraReleaseDelay) {
+                onComplete()
+            }
         }
 
         func setScanningEnabled(_ enabled: Bool) {
@@ -108,12 +134,10 @@ struct QRCodeScannerView: UIViewRepresentable {
             }
         }
 
-        private func configureSessionIfNeeded(previewView: ScannerPreviewView) {
+        private func configureSessionIfNeeded(previewView: ScannerPreviewView, attempt: Int = 0) {
             guard previewLayer == nil else {
                 if !session.isRunning {
-                    DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-                        self?.session.startRunning()
-                    }
+                    startSessionWithRetry()
                 }
                 return
             }
@@ -126,7 +150,7 @@ struct QRCodeScannerView: UIViewRepresentable {
                   session.canAddInput(input)
             else {
                 session.commitConfiguration()
-                deliverError("Could not access the camera for QR scanning.")
+                retryConfigure(previewView: previewView, attempt: attempt)
                 return
             }
             session.addInput(input)
@@ -134,21 +158,42 @@ struct QRCodeScannerView: UIViewRepresentable {
             let output = AVCaptureMetadataOutput()
             guard session.canAddOutput(output) else {
                 session.commitConfiguration()
-                deliverError("Could not configure QR scanning.")
+                retryConfigure(previewView: previewView, attempt: attempt)
                 return
             }
             session.addOutput(output)
             output.setMetadataObjectsDelegate(self, queue: DispatchQueue.main)
             output.metadataObjectTypes = [.qr]
             session.commitConfiguration()
+            isSessionConfigured = true
 
             let layer = AVCaptureVideoPreviewLayer(session: session)
             layer.videoGravity = .resizeAspectFill
             previewView.previewLayer = layer
             deliverReady()
+            startSessionWithRetry()
+        }
 
+        private func retryConfigure(previewView: ScannerPreviewView, attempt: Int) {
+            guard attempt < Self.maxConfigureAttempts else {
+                deliverError("Could not access the camera for QR scanning. Close and try again.")
+                return
+            }
+
+            DispatchQueue.main.asyncAfter(deadline: .now() + Self.configureRetryDelay) { [weak self] in
+                self?.configureSessionIfNeeded(previewView: previewView, attempt: attempt + 1)
+            }
+        }
+
+        private func startSessionWithRetry(attempt: Int = 0) {
             DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-                self?.session.startRunning()
+                guard let self else { return }
+                guard !self.session.isRunning else { return }
+                self.session.startRunning()
+                guard !self.session.isRunning, attempt < Self.maxConfigureAttempts else { return }
+                DispatchQueue.main.asyncAfter(deadline: .now() + Self.configureRetryDelay) { [weak self] in
+                    self?.startSessionWithRetry(attempt: attempt + 1)
+                }
             }
         }
 

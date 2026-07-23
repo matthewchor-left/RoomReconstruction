@@ -9,22 +9,32 @@ struct ServerPairingView: View {
 
     let onConnected: (String) -> Void
     let onDismiss: () -> Void
+    let onPairingEnded: () -> Void
 
     @State private var statusText = "Point your camera at the QR code on your computer"
     @State private var errorText: String?
     @State private var isVerifying = false
     @State private var isScannerEnabled = true
     @State private var verifyTask: Task<Void, Never>?
+    @State private var canStartScanner = false
+    @State private var didStartScanner = false
+    @State private var didNotifyPairingEnded = false
 
     var body: some View {
         ZStack {
-            QRCodeScannerView(
-                isScanningEnabled: isScannerEnabled,
-                onCode: handleScannedCode,
-                onError: handleScannerError,
-                onReady: handleScannerReady
-            )
-            .ignoresSafeArea()
+            if canStartScanner {
+                QRCodeScannerView(
+                    isScanningEnabled: isScannerEnabled,
+                    onCode: handleScannedCode,
+                    onError: handleScannerError,
+                    onReady: handleScannerReady,
+                    onStopped: notifyPairingEndedIfNeeded
+                )
+                .ignoresSafeArea()
+                .onAppear { didStartScanner = true }
+            } else {
+                Color.black.ignoresSafeArea()
+            }
 
             LinearGradient(
                 colors: [.black.opacity(0.55), .clear, .black.opacity(0.7)],
@@ -108,10 +118,32 @@ struct ServerPairingView: View {
                 .padding(.bottom, 32)
             }
         }
+        .task {
+            statusText = "Preparing camera…"
+            try? await Task.sleep(for: .milliseconds(300))
+            guard !Task.isCancelled else { return }
+            canStartScanner = true
+            statusText = "Point your camera at the QR code on your computer"
+        }
         .onDisappear {
+            canStartScanner = false
             verifyTask?.cancel()
             verifyTask = nil
+            if didStartScanner {
+                Task { @MainActor in
+                    try? await Task.sleep(for: .milliseconds(600))
+                    notifyPairingEndedIfNeeded()
+                }
+            } else {
+                notifyPairingEndedIfNeeded()
+            }
         }
+    }
+
+    private func notifyPairingEndedIfNeeded() {
+        guard !didNotifyPairingEnded else { return }
+        didNotifyPairingEnded = true
+        onPairingEnded()
     }
 
     private func handleScannedCode(_ code: String) {
@@ -169,5 +201,5 @@ struct ServerPairingView: View {
 }
 
 #Preview {
-    ServerPairingView(onConnected: { _ in }, onDismiss: {})
+    ServerPairingView(onConnected: { _ in }, onDismiss: {}, onPairingEnded: {})
 }
