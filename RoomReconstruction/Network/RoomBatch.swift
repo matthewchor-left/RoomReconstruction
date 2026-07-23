@@ -227,6 +227,17 @@ struct PlaneExtentSnapshot: Codable, Equatable {
 
 struct ObjectsSnapshot: Codable, Equatable {
     let playground: PlaygroundSnapshot
+    let screen: ScreenSnapshot
+}
+
+struct ScreenSnapshot: Codable, Equatable {
+    let detected: Bool
+    let tracked: Bool?
+    let held: Bool?
+    let transform: [Float]?
+    let width: Float?
+    let height: Float?
+    let error: String?
 }
 
 struct PlaygroundSnapshot: Codable, Equatable {
@@ -254,6 +265,7 @@ enum RoomBatchBuilder {
         planeOps: [PlaneOp],
         playingArea: PlayingAreaSnapshot,
         objectState: ObjectDetectionState,
+        screenState: ScreenDetectionState,
         framePoints: [SIMD3<Float>],
         worldMappingStatus: ARFrame.WorldMappingStatus,
         trackingState: ARCamera.TrackingState?,
@@ -273,9 +285,46 @@ enum RoomBatchBuilder {
             planeOps: planeOps,
             playingArea: playingArea,
             objects: ObjectsSnapshot(
-                playground: playgroundSnapshot(from: objectState)
+                playground: playgroundSnapshot(from: objectState),
+                screen: screenSnapshot(from: screenState)
             ),
             pointOps: pointOps
+        )
+    }
+
+    private static func screenSnapshot(from state: ScreenDetectionState) -> ScreenSnapshot {
+        guard state.isReferenceImageLoaded else {
+            return ScreenSnapshot(
+                detected: false,
+                tracked: nil,
+                held: nil,
+                transform: nil,
+                width: nil,
+                height: nil,
+                error: "reference_image_not_loaded"
+            )
+        }
+
+        guard let screen = state.detectedScreen else {
+            return ScreenSnapshot(
+                detected: false,
+                tracked: false,
+                held: state.isHeld ? true : nil,
+                transform: nil,
+                width: nil,
+                height: nil,
+                error: nil
+            )
+        }
+
+        return ScreenSnapshot(
+            detected: true,
+            tracked: screen.isTracked,
+            held: state.isHeld ? true : nil,
+            transform: matrixArray(screen.transform),
+            width: screen.displaySize.x,
+            height: screen.displaySize.y,
+            error: nil
         )
     }
 

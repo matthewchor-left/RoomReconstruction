@@ -116,6 +116,9 @@ struct ScanningView: View {
     }
 
     private var screenHeadline: String {
+        if screenState.isHeld {
+            return "External display (held)"
+        }
         if let detectedScreen = screenState.detectedScreen {
             return detectedScreen.isTracked ? "External display" : "External display (lost)"
         }
@@ -123,6 +126,9 @@ struct ScanningView: View {
     }
 
     private var screenStatusColor: Color {
+        if screenState.isHeld {
+            return .orange
+        }
         guard screenState.isDetected else {
             return screenState.isReferenceImageLoaded ? .gray : .red
         }
@@ -151,7 +157,7 @@ struct ScanningView: View {
                     detectedScreen.scaleEstimate.displayDiagonalM * 39.3701,
                     detectedScreen.displaySize.x * 100,
                     detectedScreen.displaySize.y * 100,
-                    detectedScreen.isTracked ? "" : "  (tracking paused)"
+                    screenState.isHeld ? "  (held)" : (detectedScreen.isTracked ? "" : "  (tracking paused)")
                 ))
                 .font(.caption)
                 .foregroundStyle(.secondary)

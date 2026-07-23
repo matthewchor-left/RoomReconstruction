@@ -19,6 +19,7 @@ final class ScreenDetectionService: NSObject {
     private var referenceImage: ARReferenceImage?
     private var displayEntities: [UUID: AnchorEntity] = [:]
     private var displayExtents: [UUID: SIMD2<Float>] = [:]
+    private var registerScenePresented = false
 
     var detectionImages: Set<ARReferenceImage> {
         guard let referenceImage else { return [] }
@@ -34,8 +35,28 @@ final class ScreenDetectionService: NSObject {
 
     func unbind() {
         clearVisualization()
+        registerScenePresented = false
         state = .searching
         arView = nil
+    }
+
+    func setRegisterScenePresented(_ presented: Bool) {
+        registerScenePresented = presented
+        refreshHeldStatus()
+    }
+
+    private var acceptsScreenUpdates: Bool {
+        registerScenePresented
+    }
+
+    private func refreshHeldStatus() {
+        let held = !registerScenePresented && state.detectedScreen != nil
+        guard state.isHeld != held else { return }
+
+        state.isHeld = held
+        if held {
+            state.statusText = "Display estimate held — register scene inactive"
+        }
     }
 
     // MARK: - Reference image setup
@@ -72,7 +93,7 @@ final class ScreenDetectionService: NSObject {
     // MARK: - Visualization
 
     private func handleImageAnchorsAdded(_ imageAnchors: [ARImageAnchor]) {
-        guard let arView else { return }
+        guard acceptsScreenUpdates, let arView else { return }
 
         for imageAnchor in imageAnchors {
             addDisplayEntityIfNeeded(for: imageAnchor, in: arView)
@@ -81,6 +102,8 @@ final class ScreenDetectionService: NSObject {
     }
 
     private func handleImageAnchorsUpdated(_ imageAnchors: [ARImageAnchor]) {
+        guard acceptsScreenUpdates else { return }
+
         for imageAnchor in imageAnchors {
             updateDisplayEntityIfNeeded(for: imageAnchor)
             updateState(with: imageAnchor)
@@ -88,7 +111,7 @@ final class ScreenDetectionService: NSObject {
     }
 
     private func handleImageAnchorRemovals(_ removedImageAnchors: [ARImageAnchor]) {
-        guard let arView else { return }
+        guard acceptsScreenUpdates, let arView else { return }
 
         for imageAnchor in removedImageAnchors {
             let id = imageAnchor.identifier
@@ -168,8 +191,10 @@ final class ScreenDetectionService: NSObject {
                 displaySize: SIMD2(estimate.displayWidthM, estimate.displayHeightM),
                 isTracked: imageAnchor.isTracked,
                 scaleEstimate: estimate
-            )
+            ),
+            isHeld: false
         )
+        refreshHeldStatus()
     }
 
     private func clearVisualization() {

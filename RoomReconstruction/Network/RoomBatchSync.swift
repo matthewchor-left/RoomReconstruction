@@ -94,8 +94,9 @@ final class RoomBatchSync {
         print("[RoomSync] sending \(syncLog.logLine)")
 
         do {
-            try await uploader.post(batch, to: url)
+            let response = try await uploader.post(batch, to: url)
             guard container.isCurrentSession(batch.sessionId) else { return }
+            container.screenDetection.setRegisterScenePresented(response.isRegisterScenePresented)
             container.featurePointCloud.acknowledgeSent(pointOps: batch.pointOps)
             container.planeSyncQueue.acknowledgeSent(batch.planeOps)
             let sentAfter = container.featurePointCloud.sentWorldPointCount

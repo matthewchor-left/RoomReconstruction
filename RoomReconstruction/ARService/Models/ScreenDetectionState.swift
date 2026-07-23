@@ -25,6 +25,7 @@ struct ScreenDetectionState: Equatable {
     var isReferenceImageLoaded: Bool = false
     var seedPhysicalWidth: Float?
     var detectedScreen: DetectedScreenInfo?
+    var isHeld: Bool = false
 
     static let searching = ScreenDetectionState()
 }

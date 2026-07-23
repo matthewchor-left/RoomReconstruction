@@ -55,6 +55,7 @@ struct QRCodeScannerView: UIViewRepresentable {
         private static let cameraReleaseDelay: TimeInterval = 0.15
 
         private let session = AVCaptureSession()
+        private let sessionQueue = DispatchQueue(label: "RoomReconstruction.QRCodeScanner.session")
         private var previewLayer: AVCaptureVideoPreviewLayer?
         private let onCode: (String) -> Void
         private let onError: (String) -> Void
@@ -63,6 +64,7 @@ struct QRCodeScannerView: UIViewRepresentable {
         private var isScanningEnabled = true
         private var isProcessingCode = false
         private var isSessionConfigured = false
+        private var isDetached = false
 
         init(
             onCode: @escaping (String) -> Void,
@@ -77,6 +79,7 @@ struct QRCodeScannerView: UIViewRepresentable {
         }
 
         func attach(to view: ScannerPreviewView) {
+            isDetached = false
             refreshAuthorization(previewView: view)
         }
 
@@ -103,27 +106,37 @@ struct QRCodeScannerView: UIViewRepresentable {
         }
 
         func detach(onComplete: @escaping () -> Void) {
-            if session.isRunning {
-                session.stopRunning()
-            }
-
-            if isSessionConfigured {
-                session.beginConfiguration()
-                for input in session.inputs {
-                    session.removeInput(input)
+            isDetached = true
+            sessionQueue.async { [weak self] in
+                guard let self else {
+                    DispatchQueue.main.async { onComplete() }
+                    return
                 }
-                for output in session.outputs {
-                    session.removeOutput(output)
+
+                if self.session.isRunning {
+                    self.session.stopRunning()
                 }
-                session.commitConfiguration()
-                isSessionConfigured = false
-            }
 
-            previewLayer?.removeFromSuperlayer()
-            previewLayer = nil
+                if self.isSessionConfigured {
+                    self.session.beginConfiguration()
+                    for input in self.session.inputs {
+                        self.session.removeInput(input)
+                    }
+                    for output in self.session.outputs {
+                        self.session.removeOutput(output)
+                    }
+                    self.session.commitConfiguration()
+                    self.isSessionConfigured = false
+                }
 
-            DispatchQueue.main.asyncAfter(deadline: .now() + Self.cameraReleaseDelay) {
-                onComplete()
+                DispatchQueue.main.async {
+                    self.previewLayer?.removeFromSuperlayer()
+                    self.previewLayer = nil
+
+                    DispatchQueue.main.asyncAfter(deadline: .now() + Self.cameraReleaseDelay) {
+                        onComplete()
+                    }
+                }
             }
         }
 
@@ -135,10 +148,16 @@ struct QRCodeScannerView: UIViewRepresentable {
         }
 
         private func configureSessionIfNeeded(previewView: ScannerPreviewView, attempt: Int = 0) {
-            guard previewLayer == nil else {
-                if !session.isRunning {
-                    startSessionWithRetry()
-                }
+            sessionQueue.async { [weak self] in
+                self?.configureSessionLocked(previewView: previewView, attempt: attempt)
+            }
+        }
+
+        private func configureSessionLocked(previewView: ScannerPreviewView, attempt: Int) {
+            guard !isDetached else { return }
+
+            if isSessionConfigured {
+                startSessionLocked(attempt: attempt)
                 return
             }
 
@@ -157,6 +176,7 @@ struct QRCodeScannerView: UIViewRepresentable {
 
             let output = AVCaptureMetadataOutput()
             guard session.canAddOutput(output) else {
+                session.removeInput(input)
                 session.commitConfiguration()
                 retryConfigure(previewView: previewView, attempt: attempt)
                 return
@@ -167,11 +187,17 @@ struct QRCodeScannerView: UIViewRepresentable {
             session.commitConfiguration()
             isSessionConfigured = true
 
-            let layer = AVCaptureVideoPreviewLayer(session: session)
-            layer.videoGravity = .resizeAspectFill
-            previewView.previewLayer = layer
-            deliverReady()
-            startSessionWithRetry()
+            DispatchQueue.main.async { [weak self] in
+                guard let self, !self.isDetached else { return }
+
+                let layer = AVCaptureVideoPreviewLayer(session: self.session)
+                layer.videoGravity = .resizeAspectFill
+                previewView.previewLayer = layer
+                self.previewLayer = layer
+                self.deliverReady()
+            }
+
+            startSessionLocked(attempt: attempt)
         }
 
         private func retryConfigure(previewView: ScannerPreviewView, attempt: Int) {
@@ -180,20 +206,19 @@ struct QRCodeScannerView: UIViewRepresentable {
                 return
             }
 
-            DispatchQueue.main.asyncAfter(deadline: .now() + Self.configureRetryDelay) { [weak self] in
-                self?.configureSessionIfNeeded(previewView: previewView, attempt: attempt + 1)
+            sessionQueue.asyncAfter(deadline: .now() + Self.configureRetryDelay) { [weak self] in
+                self?.configureSessionLocked(previewView: previewView, attempt: attempt + 1)
             }
         }
 
-        private func startSessionWithRetry(attempt: Int = 0) {
-            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-                guard let self else { return }
-                guard !self.session.isRunning else { return }
-                self.session.startRunning()
-                guard !self.session.isRunning, attempt < Self.maxConfigureAttempts else { return }
-                DispatchQueue.main.asyncAfter(deadline: .now() + Self.configureRetryDelay) { [weak self] in
-                    self?.startSessionWithRetry(attempt: attempt + 1)
-                }
+        private func startSessionLocked(attempt: Int = 0) {
+            guard !isDetached, !session.isRunning else { return }
+
+            session.startRunning()
+            guard !session.isRunning, attempt < Self.maxConfigureAttempts else { return }
+
+            sessionQueue.asyncAfter(deadline: .now() + Self.configureRetryDelay) { [weak self] in
+                self?.startSessionLocked(attempt: attempt + 1)
             }
         }
 

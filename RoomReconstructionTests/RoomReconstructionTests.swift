@@ -189,6 +189,22 @@ final class RoomReconstructionTests: XCTestCase {
         XCTAssertEqual(center?[2], 1.0 / 3.0, accuracy: 0.001)
     }
 
+    func testRoomBatchPostResponseDefaultsMissingRegisterSceneFlag() throws {
+        let data = Data("{\"ok\":true}".utf8)
+        let response = try JSONDecoder().decode(RoomBatchPostResponse.self, from: data)
+
+        XCTAssertTrue(response.ok)
+        XCTAssertFalse(response.isRegisterScenePresented)
+    }
+
+    func testRoomBatchPostResponseDecodesRegisterSceneFlag() throws {
+        let data = Data("{\"ok\":true,\"isRegisterScenePresented\":true}".utf8)
+        let response = try JSONDecoder().decode(RoomBatchPostResponse.self, from: data)
+
+        XCTAssertTrue(response.ok)
+        XCTAssertTrue(response.isRegisterScenePresented)
+    }
+
     func testDisplayScaleEstimatorUsesFullHeightTagLayout() {
         let estimate = DisplayScaleEstimator.estimate(seedPhysicalWidth: 0.30, estimatedScaleFactor: 1.12)
 

@@ -16,6 +16,22 @@ enum RoomBatchUploadError: LocalizedError {
     }
 }
 
+struct RoomBatchPostResponse: Decodable, Equatable {
+    let ok: Bool
+    let isRegisterScenePresented: Bool
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        ok = try container.decode(Bool.self, forKey: .ok)
+        isRegisterScenePresented = try container.decodeIfPresent(Bool.self, forKey: .isRegisterScenePresented) ?? false
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case ok
+        case isRegisterScenePresented
+    }
+}
+
 struct RoomBatchUploader {
     private static let requestTimeout: TimeInterval = 10
 
@@ -55,16 +71,17 @@ struct RoomBatchUploader {
         try validate(response)
     }
 
-    func post(_ batch: RoomBatch, to url: URL) async throws {
+    func post(_ batch: RoomBatch, to url: URL) async throws -> RoomBatchPostResponse {
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.timeoutInterval = Self.requestTimeout
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
 
         let body = try encoder.encode(batch)
-        let (_, response) = try await URLSession.shared.upload(for: request, from: body)
+        let (data, response) = try await URLSession.shared.upload(for: request, from: body)
 
         try validate(response)
+        return try JSONDecoder().decode(RoomBatchPostResponse.self, from: data)
     }
 
     private func validate(_ response: URLResponse) throws {

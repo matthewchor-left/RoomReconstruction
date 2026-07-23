@@ -129,6 +129,7 @@ final class ARServiceContainer {
             planeOps: planeSyncQueue.drain(),
             playingArea: playingAreaCapture.snapshot,
             objectState: objectDetection.state,
+            screenState: screenDetection.state,
             framePoints: featurePointCloud.framePointPositions(),
             worldMappingStatus: featurePointCloud.worldMappingStatus,
             trackingState: camera?.trackingState,
