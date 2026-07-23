@@ -39,6 +39,7 @@ struct PlayingAreaSnapshot: Codable, Equatable {
     let state: PlayingAreaCaptureState
     let floorPlaneID: String?
     let vertices: [[Float]]
+    let center: [Float]?
 }
 
 struct PointOp: Codable, Equatable {

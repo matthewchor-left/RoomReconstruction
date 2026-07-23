@@ -63,4 +63,16 @@ enum PlayingAreaGeometry {
 
         return false
     }
+
+    static func center(of vertices: [SIMD3<Float>]) -> [Float]? {
+        guard !vertices.isEmpty else { return nil }
+
+        var sum = SIMD3<Float>(repeating: 0)
+        for vertex in vertices {
+            sum += vertex
+        }
+
+        let average = sum / Float(vertices.count)
+        return [average.x, average.y, average.z]
+    }
 }

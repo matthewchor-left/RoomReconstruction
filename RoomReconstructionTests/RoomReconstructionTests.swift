@@ -175,6 +175,20 @@ final class RoomReconstructionTests: XCTestCase {
         XCTAssertTrue(PlayingAreaGeometry.isValidClosedPolygon([start, [1, 0, 0], [0, 0, 1]]))
     }
 
+    func testPlayingAreaGeometryCenterAveragesVertices() {
+        let center = PlayingAreaGeometry.center(of: [
+            SIMD3(0, 0, 0),
+            SIMD3(1, 0, 0),
+            SIMD3(0, 0, 1),
+        ])
+
+        XCTAssertNotNil(center)
+        XCTAssertEqual(center?.count, 3)
+        XCTAssertEqual(center?[0], 1.0 / 3.0, accuracy: 0.001)
+        XCTAssertEqual(center?[1], 0, accuracy: 0.001)
+        XCTAssertEqual(center?[2], 1.0 / 3.0, accuracy: 0.001)
+    }
+
     func testPlayingAreaCaptureStartsAndCancelsWithoutARView() {
         let service = PlayingAreaCaptureService()
         let floor = FloorPlaneInfo(

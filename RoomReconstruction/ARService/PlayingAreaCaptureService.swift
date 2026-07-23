@@ -84,7 +84,8 @@ final class PlayingAreaCaptureService: NSObject {
         PlayingAreaSnapshot(
             state: state,
             floorPlaneID: floorPlaneID,
-            vertices: vertices.map { [$0.x, $0.y, $0.z] }
+            vertices: vertices.map { [$0.x, $0.y, $0.z] },
+            center: PlayingAreaGeometry.center(of: vertices)
         )
     }
 
