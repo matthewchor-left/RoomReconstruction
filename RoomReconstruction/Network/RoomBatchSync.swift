@@ -93,8 +93,6 @@ final class RoomBatchSync {
             container.makeRoomBatch()
         }
         let sentBefore = container.featurePointCloud.sentWorldPointCount
-        let syncLog = RoomBatchSyncLog.make(from: batch, totalSentWorldPointCount: sentBefore)
-        print("[RoomSync] sending \(syncLog.logLine)")
 
         do {
             let response = try await uploader.post(batch, to: url)
@@ -105,7 +103,6 @@ final class RoomBatchSync {
             let sentAfter = container.featurePointCloud.sentWorldPointCount
             let completedLog = RoomBatchSyncLog.make(from: batch, totalSentWorldPointCount: sentAfter)
             lastSyncLog = completedLog
-            print("[RoomSync] success \(completedLog.logLine)")
             lastSyncDate = Date()
             lastSyncError = nil
         } catch {
