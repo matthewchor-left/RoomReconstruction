@@ -143,6 +143,7 @@ final class ObjectDetectionService: NSObject {
     private func handleObjectAnchorsAdded(_ objectAnchors: [ARObjectAnchor]) {
         guard let arView else { return }
 
+        removeLoadedVisualization()
         for objectAnchor in objectAnchors {
             addObjectEntityIfNeeded(for: objectAnchor, in: arView)
         }
@@ -187,6 +188,9 @@ final class ObjectDetectionService: NSObject {
         let orientation = ObjectTrackingHeuristic.interfaceOrientation(for: arView)
 
         for (id, entity) in objectEntities {
+            if id == Self.loadedVisualizationID {
+                continue
+            }
             guard let anchor = frame.anchors.first(where: { $0.identifier == id }) as? ARObjectAnchor else {
                 entity.isEnabled = false
                 continue
@@ -224,6 +228,11 @@ final class ObjectDetectionService: NSObject {
         anchorEntity.addChild(originAxes)
         arView.scene.addAnchor(anchorEntity)
         objectEntities[objectAnchor.identifier] = anchorEntity
+    }
+
+    private func removeLoadedVisualization() {
+        guard let entity = objectEntities.removeValue(forKey: Self.loadedVisualizationID) else { return }
+        arView?.scene.removeAnchor(entity)
     }
 
     private func updateState(with objectAnchor: ARObjectAnchor, isTracked: Bool) {
@@ -284,9 +293,8 @@ extension ObjectDetectionService: ARSessionDelegate {
     }
 
     func session(_ session: ARSession, didUpdate frame: ARFrame) {
-        guard !objectEntities.isEmpty else { return }
-
         MainThread.perform {
+            guard !self.objectEntities.isEmpty else { return }
             self.refreshTrackingState(using: frame)
         }
     }

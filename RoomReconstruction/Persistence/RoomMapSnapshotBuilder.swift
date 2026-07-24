@@ -17,7 +17,7 @@ enum RoomMapSnapshotBuilder {
             formatVersion: SavedRoomMapState.currentFormatVersion,
             savedAt: Date().timeIntervalSince1970,
             worldMappingStatus: WorldMappingStatusLabel.protocolValue(worldMappingStatus),
-            trackingState: trackingStateLabel(trackingState),
+            trackingState: TrackingStateLabel.protocolValue(trackingState),
             planes: container.planeDetection.planeSnapshots(),
             worldPoints: DetectionSnapshotBuilder.featurePointSnapshots(from: worldMap.rawFeaturePoints),
             playingArea: container.playingAreaCapture.snapshot,
@@ -26,26 +26,4 @@ enum RoomMapSnapshotBuilder {
         )
     }
 
-    private static func trackingStateLabel(_ state: ARCamera.TrackingState?) -> String {
-        guard let state else { return "unavailable" }
-        switch state {
-        case .normal:
-            return "normal"
-        case .notAvailable:
-            return "not_available"
-        case .limited(let reason):
-            switch reason {
-            case .initializing:
-                return "limited_initializing"
-            case .excessiveMotion:
-                return "limited_excessive_motion"
-            case .insufficientFeatures:
-                return "limited_insufficient_features"
-            case .relocalizing:
-                return "limited_relocalizing"
-            @unknown default:
-                return "limited_unknown"
-            }
-        }
-    }
 }

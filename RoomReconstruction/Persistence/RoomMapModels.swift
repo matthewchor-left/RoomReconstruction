@@ -70,7 +70,7 @@ enum RoomMapSaveError: LocalizedError {
         case .arSessionUnavailable:
             return "AR session is not running."
         case .trackingNotReady:
-            return "Wait until tracking is normal before saving."
+            return "Wait until tracking is normal and the world map is fully mapped before saving."
         case .worldMapUnavailable(let detail):
             return "Could not capture world map: \(detail)"
         case .invalidName:

@@ -8,7 +8,7 @@ import Observation
 import RealityKit
 
 /// Coordinates all AR feature services behind one session.
-@Observable
+@MainActor @Observable
 final class ARServiceContainer {
 
     let planeDetection = PlaneDetectionService()
@@ -29,6 +29,9 @@ final class ARServiceContainer {
     private var backgroundPauseActive = false
     private var syncSessionId = UUID()
     private var syncSequence = 0
+    private(set) var pendingBootstrapBatch: RoomBatch?
+    private var restoredPlaneIDs: [String] = []
+    private var restoredPointIDs: [UInt64] = []
 
     private(set) var isRestoringMap = false
     private(set) var liveMapSyncEnabled = true
@@ -43,6 +46,9 @@ final class ARServiceContainer {
 
         syncSessionId = UUID()
         syncSequence = 0
+        pendingBootstrapBatch = nil
+        restoredPlaneIDs = []
+        restoredPointIDs = []
         liveMapSyncEnabled = true
         featurePointCloud.allowsLiveSyncEnqueue = true
         planeDetection.allowsLiveSyncEnqueue = true
@@ -93,7 +99,11 @@ final class ARServiceContainer {
         guard qrPairingPauseActive else { return }
         qrPairingPauseActive = false
         guard !backgroundPauseActive else { return }
-        await resumeSessionWithRetry()
+        // AVCaptureSession teardown is complete before this callback, but the
+        // capture daemon can release hardware a moment later.
+        try? await Task.sleep(for: .milliseconds(250))
+        guard !Task.isCancelled else { return }
+        resumeSession()
     }
 
     func beginBackgroundPause() {
@@ -108,7 +118,7 @@ final class ARServiceContainer {
         guard !qrPairingPauseActive else { return }
         guard backgroundPauseActive else { return }
         backgroundPauseActive = false
-        await resumeSessionWithRetry()
+        resumeSession()
     }
 
     func stop() {
@@ -120,6 +130,9 @@ final class ARServiceContainer {
         pointSyncQueue.reset()
         planeSyncQueue.reset()
         syncSessionId = UUID()
+        pendingBootstrapBatch = nil
+        restoredPlaneIDs = []
+        restoredPointIDs = []
         planeDetection.onSelectedFloorChanged = nil
         planeDetection.unbind()
         playingAreaCapture.unbind()
@@ -170,7 +183,9 @@ final class ARServiceContainer {
         }
 
         let camera = session.currentFrame?.camera
-        guard case .normal = camera?.trackingState else {
+        guard case .normal = camera?.trackingState,
+              featurePointCloud.worldMappingStatus == .mapped
+        else {
             throw RoomMapSaveError.trackingNotReady
         }
 
@@ -200,6 +215,7 @@ final class ARServiceContainer {
             throw RoomMapLoadError.arSessionUnavailable
         }
 
+        await roomBatchSync.waitForIdle()
         isRestoringMap = true
         defer { isRestoringMap = false }
 
@@ -209,27 +225,30 @@ final class ARServiceContainer {
         beginMapRestoreSession()
         applyLoadedState(snapshot.state)
 
-        guard var configuration = activeConfiguration else {
+        guard let configuration = activeConfiguration else {
             throw RoomMapLoadError.arSessionUnavailable
         }
-        configuration.initialWorldMap = worldMap
-        activeConfiguration = configuration
-        sessionService.run(configuration, delegate: delegateMultiplexer, options: [])
+        let restoreConfiguration = configuration.copy() as! ARWorldTrackingConfiguration
+        restoreConfiguration.initialWorldMap = worldMap
+        sessionService.run(
+            restoreConfiguration,
+            delegate: delegateMultiplexer,
+            options: [.resetTracking, .removeExistingAnchors]
+        )
 
         liveMapSyncEnabled = false
         featurePointCloud.allowsLiveSyncEnqueue = false
         planeDetection.allowsLiveSyncEnqueue = false
 
-        let camera = sessionService.session?.currentFrame?.camera
         let batch = RoomMapBootstrapBuilder.make(
             sessionId: syncSessionId,
-            state: snapshot.state,
-            phone: camera.map { DetectionSnapshotBuilder.phoneSnapshot(transform: $0.transform) }
+            state: snapshot.state
         )
         syncSequence = 1
+        pendingBootstrapBatch = batch
 
         if roomBatchSync.isConnected {
-            try await roomBatchSync.flushBootstrap(batch, container: self)
+            try? await roomBatchSync.flushBootstrap(batch, container: self)
         }
 
         return manifest
@@ -237,8 +256,10 @@ final class ARServiceContainer {
 
     func resumeLiveMapSync() {
         liveMapSyncEnabled = true
-        featurePointCloud.allowsLiveSyncEnqueue = true
-        planeDetection.allowsLiveSyncEnqueue = true
+        featurePointCloud.resumeLiveSync(replacing: restoredPointIDs)
+        planeDetection.resumeLiveSync(replacing: restoredPlaneIDs)
+        restoredPointIDs = []
+        restoredPlaneIDs = []
     }
 
     private func beginMapRestoreSession() {
@@ -247,14 +268,23 @@ final class ARServiceContainer {
         pointSyncQueue.reset()
         planeSyncQueue.reset()
         featurePointCloud.resetPointSyncState()
+        pendingBootstrapBatch = nil
+        restoredPointIDs = []
     }
 
     private func applyLoadedState(_ state: SavedRoomMapState) {
+        restoredPlaneIDs = state.planes.map(\.id)
+        restoredPointIDs = state.worldPoints.map(\.id)
         planeDetection.prepareForMapRestore()
         playingAreaCapture.applyLoaded(state.playingArea)
         objectDetection.applyLoaded(state.playground)
         screenDetection.applyLoaded(state.screen)
         featurePointCloud.applyLoaded(worldPoints: state.worldPoints)
+    }
+
+    func clearPendingBootstrap(matching batch: RoomBatch) {
+        guard pendingBootstrapBatch == batch else { return }
+        pendingBootstrapBatch = nil
     }
 
     private func pauseSessionIfNeeded() {
@@ -268,23 +298,10 @@ final class ARServiceContainer {
     }
 
     @MainActor
-    private func resumeSessionWithRetry() async {
+    private func resumeSession() {
         guard isSessionPausedForHandoff, let configuration = activeConfiguration else { return }
-
-        for attempt in 0..<10 {
-            sessionService.run(configuration, delegate: delegateMultiplexer, options: [])
-
-            let delayMs = 200 + attempt * 75
-            try? await Task.sleep(for: .milliseconds(delayMs))
-
-            if sessionService.session?.currentFrame != nil {
-                isSessionPausedForHandoff = false
-                return
-            }
-
-            sessionService.pause()
-        }
-
+        // Do not retry ARSession.run here. Repeated runs contend with AVCapture
+        // during QR handoff and are not a reliable indication of camera readiness.
         sessionService.run(configuration, delegate: delegateMultiplexer, options: [])
         isSessionPausedForHandoff = false
     }

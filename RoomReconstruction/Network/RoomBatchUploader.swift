@@ -7,11 +7,14 @@ import Foundation
 
 enum RoomBatchUploadError: LocalizedError {
     case badStatus(Int)
+    case rejectedByServer
 
     var errorDescription: String? {
         switch self {
         case .badStatus(let code):
             return "Server returned HTTP \(code)"
+        case .rejectedByServer:
+            return "Server rejected the room update"
         }
     }
 }
@@ -81,7 +84,11 @@ struct RoomBatchUploader {
         let (data, response) = try await URLSession.shared.upload(for: request, from: body)
 
         try validate(response)
-        return try JSONDecoder().decode(RoomBatchPostResponse.self, from: data)
+        let responseBody = try JSONDecoder().decode(RoomBatchPostResponse.self, from: data)
+        guard responseBody.ok else {
+            throw RoomBatchUploadError.rejectedByServer
+        }
+        return responseBody
     }
 
     private func validate(_ response: URLResponse) throws {

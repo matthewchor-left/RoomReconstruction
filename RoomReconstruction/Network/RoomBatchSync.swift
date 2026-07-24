@@ -7,7 +7,7 @@ import ARKit
 import Foundation
 import Observation
 
-@Observable
+@MainActor @Observable
 final class RoomBatchSync {
 
     static let defaultFlushInterval: TimeInterval = 0.2
@@ -30,6 +30,7 @@ final class RoomBatchSync {
 
     private let uploader = RoomBatchUploader()
     private var flushTask: Task<Void, Never>?
+    private var idleWaiters: [CheckedContinuation<Void, Never>] = []
 
     func start(with container: ARServiceContainer) {
         stop()
@@ -45,6 +46,11 @@ final class RoomBatchSync {
     func stop() {
         flushTask?.cancel()
         flushTask = nil
+    }
+
+    func waitForIdle() async {
+        guard isSyncing else { return }
+        await withCheckedContinuation { idleWaiters.append($0) }
     }
 
     static func verifyConnection(roomURL: URL) async throws {
@@ -86,65 +92,80 @@ final class RoomBatchSync {
         guard !container.isRestoringMap else { return }
         guard isConnected, let url = RoomServerURL.parseRoomEndpoint(remoteURLString) else { return }
 
+        beginSync()
+        defer { finishSync() }
+
+        let pendingBootstrap = container.pendingBootstrapBatch
+        let batch = pendingBootstrap ?? container.makeRoomBatch()
+        let isBootstrap = pendingBootstrap != nil
+        await upload(batch, isBootstrap: isBootstrap, to: url, container: container)
+    }
+
+    func flushBootstrap(_ batch: RoomBatch, container: ARServiceContainer) async throws {
+        await waitForIdle()
+        guard isConnected, let url = RoomServerURL.parseRoomEndpoint(remoteURLString) else { return }
+
+        beginSync()
+        defer { finishSync() }
+        try await uploadBootstrap(batch, to: url, container: container)
+    }
+
+    private func beginSync() {
         isSyncing = true
-        defer { isSyncing = false }
+    }
 
-        let batch = await MainActor.run {
-            container.makeRoomBatch()
-        }
-        let sentBefore = container.featurePointCloud.sentWorldPointCount
+    private func finishSync() {
+        isSyncing = false
+        let waiters = idleWaiters
+        idleWaiters.removeAll()
+        waiters.forEach { $0.resume() }
+    }
 
+    private func upload(
+        _ batch: RoomBatch,
+        isBootstrap: Bool,
+        to url: URL,
+        container: ARServiceContainer
+    ) async {
         do {
-            let response = try await uploader.post(batch, to: url)
-            guard container.isCurrentSession(batch.sessionId) else { return }
-            container.screenDetection.setRegisterScenePresented(response.isRegisterScenePresented)
-            container.featurePointCloud.acknowledgeSent(pointOps: batch.pointOps)
-            container.planeSyncQueue.acknowledgeSent(batch.planeOps)
-            let sentAfter = container.featurePointCloud.sentWorldPointCount
-            let completedLog = RoomBatchSyncLog.make(from: batch, totalSentWorldPointCount: sentAfter)
-            lastSyncLog = completedLog
-            lastSyncDate = Date()
-            lastSyncError = nil
+            try await uploadBootstrap(batch, to: url, container: container)
         } catch {
-            container.restorePointOps(batch.pointOps, for: batch.sessionId)
-            container.restorePlaneOps(batch.planeOps, for: batch.sessionId)
+            if !isBootstrap {
+                container.restorePointOps(batch.pointOps, for: batch.sessionId)
+                container.restorePlaneOps(batch.planeOps, for: batch.sessionId)
+            }
             lastSyncError = error.localizedDescription
             print("[RoomSync] failed seq=\(batch.sequence) error=\(error.localizedDescription)")
         }
     }
 
-    func flushBootstrap(_ batch: RoomBatch, container: ARServiceContainer) async throws {
-        guard !isSyncing else { return }
-        guard isConnected, let url = RoomServerURL.parseRoomEndpoint(remoteURLString) else { return }
-
-        isSyncing = true
-        defer { isSyncing = false }
-
+    private func uploadBootstrap(
+        _ batch: RoomBatch,
+        to url: URL,
+        container: ARServiceContainer
+    ) async throws {
         let syncLog = RoomBatchSyncLog.make(
             from: batch,
             totalSentWorldPointCount: container.featurePointCloud.sentWorldPointCount
         )
-        print("[RoomSync] bootstrap \(syncLog.logLine)")
+        print("[RoomSync] sending \(syncLog.logLine)")
 
-        do {
-            let response = try await uploader.post(batch, to: url)
-            guard container.isCurrentSession(batch.sessionId) else { return }
-            container.screenDetection.setRegisterScenePresented(response.isRegisterScenePresented)
-            container.featurePointCloud.acknowledgeSent(pointOps: batch.pointOps)
-            container.planeSyncQueue.acknowledgeSent(batch.planeOps)
-            let completedLog = RoomBatchSyncLog.make(
-                from: batch,
-                totalSentWorldPointCount: container.featurePointCloud.sentWorldPointCount
-            )
-            lastSyncLog = completedLog
-            print("[RoomSync] bootstrap success \(completedLog.logLine)")
-            lastSyncDate = Date()
-            lastSyncError = nil
-        } catch {
-            container.restorePointOps(batch.pointOps, for: batch.sessionId)
-            container.restorePlaneOps(batch.planeOps, for: batch.sessionId)
-            throw RoomMapLoadError.syncFailed(error.localizedDescription)
-        }
+        let response = try await uploader.post(batch, to: url)
+        guard container.isCurrentSession(batch.sessionId) else { return }
+
+        container.screenDetection.setRegisterScenePresented(response.isRegisterScenePresented)
+        container.featurePointCloud.acknowledgeSent(pointOps: batch.pointOps)
+        container.planeSyncQueue.acknowledgeSent(batch.planeOps)
+        container.clearPendingBootstrap(matching: batch)
+
+        let completedLog = RoomBatchSyncLog.make(
+            from: batch,
+            totalSentWorldPointCount: container.featurePointCloud.sentWorldPointCount
+        )
+        lastSyncLog = completedLog
+        lastSyncDate = Date()
+        lastSyncError = nil
+        print("[RoomSync] success \(completedLog.logLine)")
     }
 }
 

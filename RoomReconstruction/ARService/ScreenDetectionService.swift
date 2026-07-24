@@ -161,6 +161,7 @@ final class ScreenDetectionService: NSObject {
     private func handleImageAnchorsAdded(_ imageAnchors: [ARImageAnchor]) {
         guard acceptsScreenUpdates, let arView else { return }
 
+        removeLoadedVisualization()
         for imageAnchor in imageAnchors {
             addDisplayEntityIfNeeded(for: imageAnchor, in: arView)
             updateState(with: imageAnchor)
@@ -207,6 +208,12 @@ final class ScreenDetectionService: NSObject {
         arView.scene.addAnchor(anchorEntity)
         displayEntities[imageAnchor.identifier] = anchorEntity
         displayExtents[imageAnchor.identifier] = SIMD2(estimate.displayWidthM, estimate.displayHeightM)
+    }
+
+    private func removeLoadedVisualization() {
+        guard let entity = displayEntities.removeValue(forKey: Self.loadedVisualizationID) else { return }
+        arView?.scene.removeAnchor(entity)
+        displayExtents.removeValue(forKey: Self.loadedVisualizationID)
     }
 
     private func updateDisplayEntityIfNeeded(for imageAnchor: ARImageAnchor) {

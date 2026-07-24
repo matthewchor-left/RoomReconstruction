@@ -159,7 +159,7 @@ struct PlaneSnapshot: Codable, Equatable, Identifiable {
             position: [position.x, position.y, position.z],
             center: [center.x, center.y, center.z],
             rotationOnYAxis: extent.rotationOnYAxis,
-            transform: matrixArray(plane.transform),
+            transform: DetectionSnapshotBuilder.matrixArray(plane.transform),
             extent: PlaneExtentSnapshot(width: extent.width, depth: extent.height),
             geometry: geometrySnapshot(from: plane),
             isSelectedFloor: isSelectedFloor
@@ -175,15 +175,6 @@ struct PlaneSnapshot: Codable, Equatable, Identifiable {
         @unknown default:
             return "unknown"
         }
-    }
-
-    private static func matrixArray(_ matrix: simd_float4x4) -> [Float] {
-        [
-            matrix.columns.0.x, matrix.columns.0.y, matrix.columns.0.z, matrix.columns.0.w,
-            matrix.columns.1.x, matrix.columns.1.y, matrix.columns.1.z, matrix.columns.1.w,
-            matrix.columns.2.x, matrix.columns.2.y, matrix.columns.2.z, matrix.columns.2.w,
-            matrix.columns.3.x, matrix.columns.3.y, matrix.columns.3.z, matrix.columns.3.w
-        ]
     }
 
     private static func geometrySnapshot(from plane: ARPlaneAnchor) -> PlaneGeometrySnapshot? {
@@ -277,8 +268,8 @@ enum RoomBatchBuilder {
             sessionId: sessionId.uuidString,
             sequence: sequence,
             session: SessionSnapshot(
-                trackingState: trackingStateLabel(trackingState),
-                worldMappingStatus: worldMappingStatusLabel(worldMappingStatus)
+                trackingState: TrackingStateLabel.protocolValue(trackingState),
+                worldMappingStatus: WorldMappingStatusLabel.protocolValue(worldMappingStatus)
             ),
             phone: phone,
             framePoints: framePoints.map { [$0.x, $0.y, $0.z] },
@@ -290,33 +281,6 @@ enum RoomBatchBuilder {
             ),
             pointOps: pointOps
         )
-    }
-
-    private static func trackingStateLabel(_ state: ARCamera.TrackingState?) -> String {
-        guard let state else { return "unavailable" }
-        switch state {
-        case .normal:
-            return "normal"
-        case .notAvailable:
-            return "not_available"
-        case .limited(let reason):
-            switch reason {
-            case .initializing:
-                return "limited_initializing"
-            case .excessiveMotion:
-                return "limited_excessive_motion"
-            case .insufficientFeatures:
-                return "limited_insufficient_features"
-            case .relocalizing:
-                return "limited_relocalizing"
-            @unknown default:
-                return "limited_unknown"
-            }
-        }
-    }
-
-    private static func worldMappingStatusLabel(_ status: ARFrame.WorldMappingStatus) -> String {
-        WorldMappingStatusLabel.protocolValue(status)
     }
 
 }

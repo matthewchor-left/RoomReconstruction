@@ -79,7 +79,9 @@ struct QRCodeScannerView: UIViewRepresentable {
         }
 
         func attach(to view: ScannerPreviewView) {
-            isDetached = false
+            sessionQueue.async { [weak self] in
+                self?.isDetached = false
+            }
             refreshAuthorization(previewView: view)
         }
 
@@ -106,13 +108,13 @@ struct QRCodeScannerView: UIViewRepresentable {
         }
 
         func detach(onComplete: @escaping () -> Void) {
-            isDetached = true
             sessionQueue.async { [weak self] in
                 guard let self else {
                     DispatchQueue.main.async { onComplete() }
                     return
                 }
 
+                self.isDetached = true
                 if self.session.isRunning {
                     self.session.stopRunning()
                 }
@@ -188,7 +190,7 @@ struct QRCodeScannerView: UIViewRepresentable {
             isSessionConfigured = true
 
             DispatchQueue.main.async { [weak self] in
-                guard let self, !self.isDetached else { return }
+                guard let self else { return }
 
                 let layer = AVCaptureVideoPreviewLayer(session: self.session)
                 layer.videoGravity = .resizeAspectFill

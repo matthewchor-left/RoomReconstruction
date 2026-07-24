@@ -73,9 +73,14 @@ final class PlayingAreaCaptureService: NSObject {
 
         floorProjection = projection
         floorPlaneID = projection.id
-        vertices = projection.project(cameraTrajectory)
+        // A loaded completed area has vertices but no recorded camera trajectory to reproject.
+        if !cameraTrajectory.isEmpty {
+            vertices = projection.project(cameraTrajectory)
+        }
         if state == .completed {
-            statusText = "Playing area reprojected to the updated floor plane."
+            statusText = cameraTrajectory.isEmpty
+                ? "Playing area loaded; waiting to relocalize the floor."
+                : "Playing area reprojected to the updated floor plane."
         }
         refreshPreview()
     }
@@ -93,18 +98,18 @@ final class PlayingAreaCaptureService: NSObject {
         clearPreview()
         floorProjection = nil
         cameraTrajectory = []
-        state = snapshot.state
+        state = snapshot.state == .capturing ? .idle : snapshot.state
         floorPlaneID = snapshot.floorPlaneID
         vertices = snapshot.vertices.compactMap { values in
             guard values.count >= 3 else { return nil }
             return SIMD3(values[0], values[1], values[2])
         }
 
-        switch snapshot.state {
+        switch state {
         case .idle:
             statusText = "Detect a floor to outline a playing area."
         case .capturing:
-            statusText = "Playing area loaded — walk the boundary or tap Stop."
+            statusText = "Playing-area capture was not restored."
         case .completed:
             statusText = "Playing area loaded with \(vertices.count) boundary points."
         }

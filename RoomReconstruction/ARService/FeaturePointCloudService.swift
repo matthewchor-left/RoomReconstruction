@@ -40,9 +40,10 @@ final class FeaturePointCloudService: NSObject {
     private var lastFramePointPositions: [SIMD3<Float>] = []
     private var lastWorldMapPointPositions: [SIMD3<Float>] = []
     private var lastWorldMapIds: Set<UInt64> = []
-    private var sentPointIds: Set<UInt64> = []
     private var isFetchingWorldMap = false
     private let worldMapFetchInterval: TimeInterval = 2.0
+    private let frameMeshRefreshInterval: TimeInterval = 0.2
+    private var lastFrameMeshRefreshTime: TimeInterval = 0
 
     // MARK: - Lifecycle
 
@@ -55,7 +56,7 @@ final class FeaturePointCloudService: NSObject {
     func resetPointSyncState() {
         lastWorldMapFetchTime = 0
         lastWorldMapIds = []
-        sentPointIds = []
+        lastFrameMeshRefreshTime = 0
     }
 
     func unbind() {
@@ -67,7 +68,7 @@ final class FeaturePointCloudService: NSObject {
         lastFramePointPositions = []
         lastWorldMapPointPositions = []
         lastWorldMapIds = []
-        sentPointIds = []
+        lastFrameMeshRefreshTime = 0
         isFetchingWorldMap = false
         pointSyncQueue = nil
         arView = nil
@@ -78,35 +79,29 @@ final class FeaturePointCloudService: NSObject {
     }
 
     var sentWorldPointCount: Int {
-        sentPointIds.count
+        pointSyncQueue?.sentCount ?? 0
     }
 
     func acknowledgeSent(pointOps: [PointOp]) {
-        for op in pointOps {
-            switch op.kind {
-            case "addPoints":
-                for point in op.points ?? [] {
-                    sentPointIds.insert(point.id)
-                }
-            case "removePoints":
-                for id in op.ids ?? [] {
-                    sentPointIds.remove(id)
-                }
-            default:
-                break
-            }
-        }
+        pointSyncQueue?.acknowledgeSent(pointOps)
     }
 
     func applyLoaded(worldPoints: [FeaturePointSnapshot]) {
-        let positions = worldPoints.map { snapshot in
-            SIMD3(snapshot.position[0], snapshot.position[1], snapshot.position[2])
+        let positions = worldPoints.compactMap { snapshot -> SIMD3<Float>? in
+            guard snapshot.position.count >= 3 else { return nil }
+            return SIMD3(snapshot.position[0], snapshot.position[1], snapshot.position[2])
         }
         lastWorldMapPointPositions = positions
-        lastWorldMapIds = Set(worldPoints.map(\.id))
-        sentPointIds = lastWorldMapIds
+        lastWorldMapIds = Set(worldPoints.compactMap { $0.position.count >= 3 ? $0.id : nil })
         updateWorldMapVisualization(positions: positions)
         refreshVisibility()
+    }
+
+    func resumeLiveSync(replacing remotePointIDs: [UInt64]) {
+        pointSyncQueue?.enqueueRemoval(remotePointIDs, force: true)
+        allowsLiveSyncEnqueue = true
+        lastWorldMapIds = []
+        lastWorldMapFetchTime = 0
     }
 
     // MARK: - Scene setup
@@ -170,9 +165,10 @@ final class FeaturePointCloudService: NSObject {
         }
     }
 
-    private func updateFrameFeaturePoints(positions: [SIMD3<Float>]) {
+    private func updateFrameFeaturePoints(positions: [SIMD3<Float>], timestamp: TimeInterval) {
         lastFramePointPositions = positions
-        framePointsModel?.isEnabled = showFrameFeaturePoints
+        guard timestamp - lastFrameMeshRefreshTime >= frameMeshRefreshInterval else { return }
+        lastFrameMeshRefreshTime = timestamp
 
         guard showFrameFeaturePoints, let framePointsModel else {
             framePointCount = 0
@@ -240,9 +236,8 @@ final class FeaturePointCloudService: NSObject {
             }
 
             if !removedIds.isEmpty {
-                let idsToRemove = removedIds.filter { sentPointIds.contains($0) }
-                if !idsToRemove.isEmpty {
-                    pointSyncQueue.enqueue(.remove(Array(idsToRemove)))
+                if !removedIds.isEmpty {
+                    pointSyncQueue.enqueueRemoval(Array(removedIds))
                 }
             }
         }
@@ -296,7 +291,7 @@ extension FeaturePointCloudService: ARSessionDelegate {
 
         MainThread.perform {
             self.worldMappingStatus = mappingStatus
-            self.updateFrameFeaturePoints(positions: featurePointPositions)
+            self.updateFrameFeaturePoints(positions: featurePointPositions, timestamp: timestamp)
             self.maybeFetchWorldMapFeaturePoints(
                 mappingStatus: mappingStatus,
                 timestamp: timestamp,

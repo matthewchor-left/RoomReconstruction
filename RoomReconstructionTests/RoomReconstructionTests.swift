@@ -3,9 +3,10 @@ import AVFoundation
 import XCTest
 @testable import RoomReconstruction
 
+@MainActor
 final class RoomReconstructionTests: XCTestCase {
 
-    func testRestoredOperationsPrecedeNewOperations() {
+    func testPointQueueCoalescesRestoredAndNewAdds() {
         let queue = PointSyncQueue()
         let first = PointOp.add([FeaturePointSnapshot(id: 1, position: [1, 0, 0])])
         let second = PointOp.add([FeaturePointSnapshot(id: 2, position: [2, 0, 0])])
@@ -17,7 +18,14 @@ final class RoomReconstructionTests: XCTestCase {
         queue.enqueue(third)
         queue.restore(failed)
 
-        XCTAssertEqual(queue.drain(), [first, second, third])
+        XCTAssertEqual(
+            queue.drain(),
+            [.add([
+                FeaturePointSnapshot(id: 1, position: [1, 0, 0]),
+                FeaturePointSnapshot(id: 2, position: [2, 0, 0]),
+                FeaturePointSnapshot(id: 3, position: [3, 0, 0])
+            ])]
+        )
     }
 
     func testResetDiscardsPendingOperations() {
@@ -27,6 +35,26 @@ final class RoomReconstructionTests: XCTestCase {
         queue.reset()
 
         XCTAssertEqual(queue.pendingCount, 0)
+    }
+
+    func testPointQueueSendsRemovalAfterInFlightAdd() {
+        let queue = PointSyncQueue()
+        let add = PointOp.add([FeaturePointSnapshot(id: 1, position: [1, 0, 0])])
+        queue.enqueue(add)
+        let inFlight = queue.drain()
+
+        queue.enqueue(.remove([1]))
+        queue.acknowledgeSent(inFlight)
+
+        XCTAssertEqual(queue.drain(), [.remove([1])])
+    }
+
+    func testPointQueueCanForceRemovalForRestoredPoint() {
+        let queue = PointSyncQueue()
+
+        queue.enqueueRemoval([42], force: true)
+
+        XCTAssertEqual(queue.drain(), [.remove([42])])
     }
 
     func testRoomEndpointRequiresExpectedPathAndHost() {

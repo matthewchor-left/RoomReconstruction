@@ -129,12 +129,7 @@ struct ServerPairingView: View {
             canStartScanner = false
             verifyTask?.cancel()
             verifyTask = nil
-            if didStartScanner {
-                Task { @MainActor in
-                    try? await Task.sleep(for: .milliseconds(600))
-                    notifyPairingEndedIfNeeded()
-                }
-            } else {
+            if !didStartScanner {
                 notifyPairingEndedIfNeeded()
             }
         }

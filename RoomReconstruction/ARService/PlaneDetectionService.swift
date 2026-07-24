@@ -66,6 +66,12 @@ final class PlaneDetectionService: NSObject {
         )
     }
 
+    func resumeLiveSync(replacing remotePlaneIDs: [String]) {
+        allowsLiveSyncEnqueue = true
+        planeSyncQueue?.enqueueRemove(remotePlaneIDs, force: true)
+        enqueueUpserts(for: Set(planeAnchors.keys), selectedFloorID: selectedFloorID)
+    }
+
     // MARK: - Incremental visualization
 
     private func handlePlaneAnchorUpdates(_ planes: [ARPlaneAnchor]) {

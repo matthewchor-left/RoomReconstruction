@@ -28,7 +28,28 @@ struct RoomMapStore {
     }
 
     func listMaps() throws -> [RoomMapManifest] {
-        try loadIndex().maps.sorted { $0.createdAt > $1.createdAt }
+        let indexed = try loadIndex().maps
+        let indexedByID = Dictionary(uniqueKeysWithValues: indexed.map { ($0.id, $0) })
+        let directories = try? fileManager.contentsOfDirectory(
+            at: baseURL,
+            includingPropertiesForKeys: [.isDirectoryKey],
+            options: [.skipsHiddenFiles]
+        )
+        let onDisk = (directories ?? []).compactMap { directory -> RoomMapManifest? in
+            guard directory.pathExtension != "tmp",
+                  let values = try? directory.resourceValues(forKeys: [.isDirectoryKey]),
+                  values.isDirectory == true,
+                  let data = try? Data(contentsOf: directory.appendingPathComponent("manifest.json"))
+            else {
+                return nil
+            }
+            return try? decoder.decode(RoomMapManifest.self, from: data)
+        }
+        var manifests = indexedByID
+        for manifest in onDisk {
+            manifests[manifest.id] = manifest
+        }
+        return manifests.values.sorted { $0.createdAt > $1.createdAt }
     }
 
     func load(id: String) throws -> (manifest: RoomMapManifest, snapshot: RoomMapSnapshot) {
@@ -106,6 +127,9 @@ struct RoomMapStore {
     }
 
     private func saveIndex(_ index: RoomMapIndex) throws {
-        try encoder.encode(index).write(to: baseURL.appendingPathComponent("index.json"))
+        try encoder.encode(index).write(
+            to: baseURL.appendingPathComponent("index.json"),
+            options: .atomic
+        )
     }
 }

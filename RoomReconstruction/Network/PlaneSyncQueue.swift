@@ -27,11 +27,11 @@ final class PlaneSyncQueue {
         lock.unlock()
     }
 
-    func enqueueRemove(_ ids: [String]) {
+    func enqueueRemove(_ ids: [String], force: Bool = false) {
         lock.lock()
         for id in ids {
             pendingUpserts.removeValue(forKey: id)
-            if sentIDs.contains(id) || inFlightUpsertIDs.contains(id) {
+            if force || sentIDs.contains(id) || inFlightUpsertIDs.contains(id) {
                 pendingRemovals.insert(id)
             }
         }
