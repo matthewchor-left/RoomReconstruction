@@ -30,6 +30,9 @@ final class ARServiceContainer {
     private var syncSessionId = UUID()
     private var syncSequence = 0
 
+    private(set) var isRestoringMap = false
+    private(set) var liveMapSyncEnabled = true
+
     var isARSessionActive: Bool {
         sessionService.session != nil && !isSessionPausedForHandoff
     }
@@ -40,6 +43,9 @@ final class ARServiceContainer {
 
         syncSessionId = UUID()
         syncSequence = 0
+        liveMapSyncEnabled = true
+        featurePointCloud.allowsLiveSyncEnqueue = true
+        planeDetection.allowsLiveSyncEnqueue = true
         pointSyncQueue.reset()
         planeSyncQueue.reset()
         featurePointCloud.resetPointSyncState()
@@ -182,6 +188,73 @@ final class ARServiceContainer {
     func saveRoomMap(named displayName: String) async throws -> RoomMapManifest {
         let snapshot = try await captureRoomMapSnapshot()
         return try roomMapStore.save(displayName: displayName, snapshot: snapshot)
+    }
+
+    func listSavedMaps() throws -> [RoomMapManifest] {
+        try roomMapStore.listMaps()
+    }
+
+    @MainActor
+    func loadRoomMap(id: String) async throws -> RoomMapManifest {
+        guard isARSessionActive else {
+            throw RoomMapLoadError.arSessionUnavailable
+        }
+
+        isRestoringMap = true
+        defer { isRestoringMap = false }
+
+        let (manifest, snapshot) = try roomMapStore.load(id: id)
+        let worldMap = try ARWorldMapArchive.unarchive(snapshot.worldMapData)
+
+        beginMapRestoreSession()
+        applyLoadedState(snapshot.state)
+
+        guard var configuration = activeConfiguration else {
+            throw RoomMapLoadError.arSessionUnavailable
+        }
+        configuration.initialWorldMap = worldMap
+        activeConfiguration = configuration
+        sessionService.run(configuration, delegate: delegateMultiplexer, options: [])
+
+        liveMapSyncEnabled = false
+        featurePointCloud.allowsLiveSyncEnqueue = false
+        planeDetection.allowsLiveSyncEnqueue = false
+
+        let camera = sessionService.session?.currentFrame?.camera
+        let batch = RoomMapBootstrapBuilder.make(
+            sessionId: syncSessionId,
+            state: snapshot.state,
+            phone: camera.map { DetectionSnapshotBuilder.phoneSnapshot(transform: $0.transform) }
+        )
+        syncSequence = 1
+
+        if roomBatchSync.isConnected {
+            try await roomBatchSync.flushBootstrap(batch, container: self)
+        }
+
+        return manifest
+    }
+
+    func resumeLiveMapSync() {
+        liveMapSyncEnabled = true
+        featurePointCloud.allowsLiveSyncEnqueue = true
+        planeDetection.allowsLiveSyncEnqueue = true
+    }
+
+    private func beginMapRestoreSession() {
+        syncSessionId = UUID()
+        syncSequence = 0
+        pointSyncQueue.reset()
+        planeSyncQueue.reset()
+        featurePointCloud.resetPointSyncState()
+    }
+
+    private func applyLoadedState(_ state: SavedRoomMapState) {
+        planeDetection.prepareForMapRestore()
+        playingAreaCapture.applyLoaded(state.playingArea)
+        objectDetection.applyLoaded(state.playground)
+        screenDetection.applyLoaded(state.screen)
+        featurePointCloud.applyLoaded(worldPoints: state.worldPoints)
     }
 
     private func pauseSessionIfNeeded() {

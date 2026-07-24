@@ -17,6 +17,7 @@ final class PlaneDetectionService: NSObject {
 
     private weak var arView: ARView?
     private weak var planeSyncQueue: PlaneSyncQueue?
+    var allowsLiveSyncEnqueue = true
     var onSelectedFloorChanged: ((FloorPlaneInfo?) -> Void)?
 
     private var planeAnchors: [UUID: ARPlaneAnchor] = [:]
@@ -50,6 +51,19 @@ final class PlaneDetectionService: NSObject {
                     isSelectedFloor: plane.identifier == selectedFloorID
                 )
             }
+    }
+
+    func prepareForMapRestore() {
+        clearVisualization()
+        planeAnchors.removeAll()
+        selectedFloorID = nil
+        onSelectedFloorChanged?(nil)
+        state = PlaneDetectionState(
+            statusText: "Map loaded — relocalize to resume plane detection",
+            floorDetected: false,
+            floorHeight: nil,
+            selectedFloor: nil
+        )
     }
 
     // MARK: - Incremental visualization
@@ -100,7 +114,9 @@ final class PlaneDetectionService: NSObject {
         guard let arView else { return }
 
         let previousSelectedFloorID = selectedFloorID
-        planeSyncQueue?.enqueueRemove(removedIDs.map(\.uuidString))
+        if allowsLiveSyncEnqueue {
+            planeSyncQueue?.enqueueRemove(removedIDs.map(\.uuidString))
+        }
 
         for id in removedIDs {
             planeAnchors.removeValue(forKey: id)
@@ -178,7 +194,7 @@ final class PlaneDetectionService: NSObject {
     }
 
     private func enqueueUpserts(for ids: Set<UUID>, selectedFloorID: UUID?) {
-        guard let planeSyncQueue else { return }
+        guard allowsLiveSyncEnqueue, let planeSyncQueue else { return }
         for id in ids {
             guard let plane = planeAnchors[id] else { continue }
             planeSyncQueue.enqueueUpsert(

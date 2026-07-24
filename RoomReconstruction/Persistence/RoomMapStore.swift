@@ -31,6 +31,28 @@ struct RoomMapStore {
         try loadIndex().maps.sorted { $0.createdAt > $1.createdAt }
     }
 
+    func load(id: String) throws -> (manifest: RoomMapManifest, snapshot: RoomMapSnapshot) {
+        let mapURL = baseURL.appendingPathComponent(id, isDirectory: true)
+        guard fileManager.fileExists(atPath: mapURL.path) else {
+            throw RoomMapLoadError.notFound
+        }
+
+        let manifest = try decoder.decode(
+            RoomMapManifest.self,
+            from: Data(contentsOf: mapURL.appendingPathComponent("manifest.json"))
+        )
+        let state = try decoder.decode(
+            SavedRoomMapState.self,
+            from: Data(contentsOf: mapURL.appendingPathComponent("state.json"))
+        )
+        guard state.formatVersion == SavedRoomMapState.currentFormatVersion else {
+            throw RoomMapLoadError.unsupportedFormat(state.formatVersion)
+        }
+
+        let worldMapData = try Data(contentsOf: mapURL.appendingPathComponent("worldmap.data"))
+        return (manifest, RoomMapSnapshot(worldMapData: worldMapData, state: state))
+    }
+
     @discardableResult
     func save(displayName: String, snapshot: RoomMapSnapshot) throws -> RoomMapManifest {
         guard let name = RoomMapNameFormatter.sanitized(displayName) else {

@@ -35,6 +35,29 @@ struct RoomMapSnapshot {
     let state: SavedRoomMapState
 }
 
+enum RoomMapLoadError: LocalizedError {
+    case notFound
+    case arSessionUnavailable
+    case worldMapCorrupt
+    case unsupportedFormat(Int)
+    case syncFailed(String)
+
+    var errorDescription: String? {
+        switch self {
+        case .notFound:
+            return "Saved map was not found."
+        case .arSessionUnavailable:
+            return "AR session is not running."
+        case .worldMapCorrupt:
+            return "Saved world map data is invalid."
+        case .unsupportedFormat(let version):
+            return "Unsupported map format version \(version)."
+        case .syncFailed(let detail):
+            return "Could not sync loaded map to Unity: \(detail)"
+        }
+    }
+}
+
 enum RoomMapSaveError: LocalizedError {
     case arSessionUnavailable
     case trackingNotReady

@@ -89,6 +89,29 @@ final class PlayingAreaCaptureService: NSObject {
         )
     }
 
+    func applyLoaded(_ snapshot: PlayingAreaSnapshot) {
+        clearPreview()
+        floorProjection = nil
+        cameraTrajectory = []
+        state = snapshot.state
+        floorPlaneID = snapshot.floorPlaneID
+        vertices = snapshot.vertices.compactMap { values in
+            guard values.count >= 3 else { return nil }
+            return SIMD3(values[0], values[1], values[2])
+        }
+
+        switch snapshot.state {
+        case .idle:
+            statusText = "Detect a floor to outline a playing area."
+        case .capturing:
+            statusText = "Playing area loaded — walk the boundary or tap Stop."
+        case .completed:
+            statusText = "Playing area loaded with \(vertices.count) boundary points."
+        }
+
+        refreshPreview()
+    }
+
     private func reset(statusText: String) {
         clearPreview()
         floorProjection = nil

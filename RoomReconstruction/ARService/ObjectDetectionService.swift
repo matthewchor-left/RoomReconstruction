@@ -38,6 +38,47 @@ final class ObjectDetectionService: NSObject {
         arView = nil
     }
 
+    func applyLoaded(_ snapshot: PlaygroundSnapshot) {
+        clearVisualization()
+
+        guard snapshot.detected,
+              let transformArray = snapshot.transform,
+              let transform = DetectionSnapshotBuilder.matrix(from: transformArray),
+              let centerArray = snapshot.center, centerArray.count >= 3,
+              let extentArray = snapshot.extent, extentArray.count >= 3
+        else {
+            state = ObjectDetectionState(
+                statusText: snapshot.detected ? "Playground pose unavailable in saved map" : searchingStatusText,
+                isDetected: false,
+                isReferenceObjectLoaded: state.isReferenceObjectLoaded,
+                referenceModel: state.referenceModel,
+                detectedObject: nil
+            )
+            return
+        }
+
+        let loadedID = Self.loadedVisualizationID
+        let center = SIMD3(centerArray[0], centerArray[1], centerArray[2])
+        let extent = SIMD3(extentArray[0], extentArray[1], extentArray[2])
+
+        state = ObjectDetectionState(
+            statusText: "Playground loaded from saved map",
+            isDetected: true,
+            isReferenceObjectLoaded: state.isReferenceObjectLoaded,
+            referenceModel: state.referenceModel,
+            detectedObject: DetectedObjectInfo(
+                id: loadedID,
+                name: snapshot.name ?? PlaygroundReferenceObject.resourceName,
+                transform: transform,
+                center: center,
+                extent: extent,
+                isTracked: snapshot.tracked ?? false
+            )
+        )
+
+        installLoadedVisualization(transform: transform, center: center, extent: extent, id: loadedID)
+    }
+
     // MARK: - Reference object setup
 
     private func loadReferenceObjectIfNeeded() {
@@ -71,6 +112,30 @@ final class ObjectDetectionService: NSObject {
         state.isReferenceObjectLoaded
             ? "Point camera at the scanned playground object"
             : state.statusText
+    }
+
+    private static let loadedVisualizationID = UUID(uuidString: "F0000001-0000-4000-8000-000000000001")!
+
+    private func installLoadedVisualization(
+        transform: simd_float4x4,
+        center: SIMD3<Float>,
+        extent: SIMD3<Float>,
+        id: UUID
+    ) {
+        guard let arView else { return }
+
+        let border = ObjectBoundingBoxFactory.makeWireframeBox(
+            center: center,
+            extent: extent,
+            color: .systemOrange
+        )
+        let originAxes = ObjectAxisFactory.makeOriginAxes(extent: extent)
+
+        let anchorEntity = AnchorEntity(world: transform)
+        anchorEntity.addChild(border)
+        anchorEntity.addChild(originAxes)
+        arView.scene.addAnchor(anchorEntity)
+        objectEntities[id] = anchorEntity
     }
 
     // MARK: - Visualization

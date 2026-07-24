@@ -40,6 +40,56 @@ final class ScreenDetectionService: NSObject {
         arView = nil
     }
 
+    func applyLoaded(_ snapshot: ScreenSnapshot) {
+        clearVisualization()
+
+        guard snapshot.detected,
+              let transformArray = snapshot.transform,
+              let transform = DetectionSnapshotBuilder.matrix(from: transformArray),
+              let width = snapshot.width,
+              let height = snapshot.height
+        else {
+            state = ScreenDetectionState(
+                statusText: snapshot.detected ? "Display pose unavailable in saved map" : searchingStatusText,
+                isDetected: false,
+                isReferenceImageLoaded: state.isReferenceImageLoaded,
+                seedPhysicalWidth: state.seedPhysicalWidth,
+                detectedScreen: nil,
+                isHeld: snapshot.held ?? false
+            )
+            refreshHeldStatus()
+            return
+        }
+
+        let seedWidth = state.seedPhysicalWidth ?? Float(AprilTagReferenceImage.physicalWidth)
+        let scaleFactor = seedWidth > 0 ? height / seedWidth : 1
+        let estimate = DisplayScaleEstimate(
+            measuredTagSizeM: height,
+            displayWidthM: width,
+            displayHeightM: height,
+            displayDiagonalM: sqrt(width * width + height * height),
+            scaleFactor: scaleFactor
+        )
+        let loadedID = Self.loadedVisualizationID
+
+        state = ScreenDetectionState(
+            statusText: "Display loaded from saved map",
+            isDetected: true,
+            isReferenceImageLoaded: state.isReferenceImageLoaded,
+            seedPhysicalWidth: seedWidth,
+            detectedScreen: DetectedScreenInfo(
+                id: loadedID,
+                transform: transform,
+                displaySize: SIMD2(width, height),
+                isTracked: snapshot.tracked ?? false,
+                scaleEstimate: estimate
+            ),
+            isHeld: snapshot.held ?? false
+        )
+        refreshHeldStatus()
+        installLoadedVisualization(transform: transform, estimate: estimate, id: loadedID)
+    }
+
     func setRegisterScenePresented(_ presented: Bool) {
         registerScenePresented = presented
         refreshHeldStatus()
@@ -88,6 +138,22 @@ final class ScreenDetectionService: NSObject {
         state.isReferenceImageLoaded
             ? "Point camera at the external display AprilTag"
             : state.statusText
+    }
+
+    private static let loadedVisualizationID = UUID(uuidString: "F0000002-0000-4000-8000-000000000001")!
+
+    private func installLoadedVisualization(
+        transform: simd_float4x4,
+        estimate: DisplayScaleEstimate,
+        id: UUID
+    ) {
+        guard let arView else { return }
+
+        let anchorEntity = AnchorEntity(world: transform)
+        anchorEntity.addChild(makeDisplayBorder(estimate: estimate))
+        arView.scene.addAnchor(anchorEntity)
+        displayEntities[id] = anchorEntity
+        displayExtents[id] = SIMD2(estimate.displayWidthM, estimate.displayHeightM)
     }
 
     // MARK: - Visualization

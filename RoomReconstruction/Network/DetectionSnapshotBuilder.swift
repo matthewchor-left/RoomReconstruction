@@ -129,4 +129,16 @@ enum DetectionSnapshotBuilder {
             matrix.columns.3.x, matrix.columns.3.y, matrix.columns.3.z, matrix.columns.3.w
         ]
     }
+
+    static func matrix(from array: [Float]) -> simd_float4x4? {
+        guard array.count == 16 else { return nil }
+        return simd_float4x4(
+            columns: (
+                SIMD4(array[0], array[1], array[2], array[3]),
+                SIMD4(array[4], array[5], array[6], array[7]),
+                SIMD4(array[8], array[9], array[10], array[11]),
+                SIMD4(array[12], array[13], array[14], array[15])
+            )
+        )
+    }
 }

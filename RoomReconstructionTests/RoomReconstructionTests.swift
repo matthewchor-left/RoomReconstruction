@@ -271,6 +271,90 @@ final class RoomReconstructionTests: XCTestCase {
         XCTAssertEqual(RoomMapNameFormatter.sanitized("  Lab  "), "Lab")
     }
 
+    func testRoomMapStoreLoadRoundTrip() throws {
+        let baseURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let store = RoomMapStore(baseURL: baseURL)
+        let state = makeSavedRoomMapState()
+
+        let manifest = try store.save(
+            displayName: "Round Trip",
+            snapshot: RoomMapSnapshot(worldMapData: Data([0x01, 0x02]), state: state)
+        )
+
+        let loaded = try store.load(id: manifest.id)
+        XCTAssertEqual(loaded.manifest, manifest)
+        XCTAssertEqual(loaded.snapshot.state, state)
+        XCTAssertEqual(loaded.snapshot.worldMapData, Data([0x01, 0x02]))
+    }
+
+    func testRoomMapBootstrapBuilderCreatesFullSnapshotBatch() {
+        let sessionId = UUID()
+        let state = makeSavedRoomMapState(
+            planes: [plane(id: "floor-a")],
+            worldPoints: [FeaturePointSnapshot(id: 9, position: [1, 2, 3])]
+        )
+
+        let batch = RoomMapBootstrapBuilder.make(sessionId: sessionId, state: state)
+
+        XCTAssertEqual(batch.sessionId, sessionId.uuidString)
+        XCTAssertEqual(batch.sequence, 1)
+        XCTAssertEqual(batch.pointOps.count, 1)
+        XCTAssertEqual(batch.pointOps[0].points?.count, 1)
+        XCTAssertEqual(batch.planeOps.count, 1)
+        XCTAssertEqual(batch.planeOps[0].planes?.count, 1)
+        XCTAssertEqual(batch.playingArea.state, .idle)
+        XCTAssertTrue(batch.objects.playground.detected)
+        XCTAssertTrue(batch.objects.screen.detected)
+    }
+
+    func testDetectionSnapshotBuilderMatrixRoundTrip() {
+        let original = matrix(origin: SIMD3(1, 2, 3))
+        let array = DetectionSnapshotBuilder.matrixArray(original)
+        let restored = DetectionSnapshotBuilder.matrix(from: array)
+
+        XCTAssertEqual(restored, original)
+    }
+
+    private func makeSavedRoomMapState(
+        planes: [PlaneSnapshot] = [],
+        worldPoints: [FeaturePointSnapshot] = [FeaturePointSnapshot(id: 7, position: [1, 2, 3])]
+    ) -> SavedRoomMapState {
+        SavedRoomMapState(
+            formatVersion: SavedRoomMapState.currentFormatVersion,
+            savedAt: 1_000,
+            worldMappingStatus: "mapped",
+            trackingState: "normal",
+            planes: planes,
+            worldPoints: worldPoints,
+            playingArea: PlayingAreaSnapshot(
+                state: .idle,
+                floorPlaneID: nil,
+                vertices: [],
+                center: nil
+            ),
+            playground: PlaygroundSnapshot(
+                detected: true,
+                tracked: true,
+                name: "Playground",
+                position: [0, 0, 0],
+                transform: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
+                center: [0, 0, 0],
+                extent: [1, 1, 1],
+                error: nil
+            ),
+            screen: ScreenSnapshot(
+                detected: true,
+                tracked: true,
+                held: nil,
+                transform: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
+                width: 1.6,
+                height: 0.9,
+                error: nil
+            )
+        )
+    }
+
     func testDisplayScaleEstimatorUsesFullHeightTagLayout() {
         let estimate = DisplayScaleEstimator.estimate(seedPhysicalWidth: 0.30, estimatedScaleFactor: 1.12)
 

@@ -83,6 +83,7 @@ final class RoomBatchSync {
 
     func flush(container: ARServiceContainer) async {
         guard !isSyncing else { return }
+        guard !container.isRestoringMap else { return }
         guard isConnected, let url = RoomServerURL.parseRoomEndpoint(remoteURLString) else { return }
 
         isSyncing = true
@@ -112,6 +113,40 @@ final class RoomBatchSync {
             container.restorePlaneOps(batch.planeOps, for: batch.sessionId)
             lastSyncError = error.localizedDescription
             print("[RoomSync] failed seq=\(batch.sequence) error=\(error.localizedDescription)")
+        }
+    }
+
+    func flushBootstrap(_ batch: RoomBatch, container: ARServiceContainer) async throws {
+        guard !isSyncing else { return }
+        guard isConnected, let url = RoomServerURL.parseRoomEndpoint(remoteURLString) else { return }
+
+        isSyncing = true
+        defer { isSyncing = false }
+
+        let syncLog = RoomBatchSyncLog.make(
+            from: batch,
+            totalSentWorldPointCount: container.featurePointCloud.sentWorldPointCount
+        )
+        print("[RoomSync] bootstrap \(syncLog.logLine)")
+
+        do {
+            let response = try await uploader.post(batch, to: url)
+            guard container.isCurrentSession(batch.sessionId) else { return }
+            container.screenDetection.setRegisterScenePresented(response.isRegisterScenePresented)
+            container.featurePointCloud.acknowledgeSent(pointOps: batch.pointOps)
+            container.planeSyncQueue.acknowledgeSent(batch.planeOps)
+            let completedLog = RoomBatchSyncLog.make(
+                from: batch,
+                totalSentWorldPointCount: container.featurePointCloud.sentWorldPointCount
+            )
+            lastSyncLog = completedLog
+            print("[RoomSync] bootstrap success \(completedLog.logLine)")
+            lastSyncDate = Date()
+            lastSyncError = nil
+        } catch {
+            container.restorePointOps(batch.pointOps, for: batch.sessionId)
+            container.restorePlaneOps(batch.planeOps, for: batch.sessionId)
+            throw RoomMapLoadError.syncFailed(error.localizedDescription)
         }
     }
 }

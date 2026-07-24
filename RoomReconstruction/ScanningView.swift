@@ -14,7 +14,12 @@ struct ScanningView: View {
 
     @State private var isUIVisible = true
     @State private var showSaveMapSheet = false
+    @State private var showLoadMapSheet = false
+    @State private var savedMaps: [RoomMapManifest] = []
+    @State private var mapPendingLoad: RoomMapManifest?
+    @State private var showLoadConfirm = false
     @State private var isSavingMap = false
+    @State private var isLoadingMap = false
     @State private var mapSaveMessage: String?
     @State private var mapSaveError: String?
 
@@ -102,6 +107,33 @@ struct ScanningView: View {
                 }
             )
         }
+        .sheet(isPresented: $showLoadMapSheet) {
+            LoadRoomMapSheet(
+                maps: savedMaps,
+                onLoad: { map in
+                    showLoadMapSheet = false
+                    mapPendingLoad = map
+                    showLoadConfirm = true
+                },
+                onCancel: {
+                    showLoadMapSheet = false
+                }
+            )
+        }
+        .confirmationDialog(
+            "Load saved map?",
+            isPresented: $showLoadConfirm,
+            presenting: mapPendingLoad
+        ) { map in
+            Button("Load \"\(map.displayName)\"", role: .destructive) {
+                loadMap(id: map.id)
+            }
+            Button("Cancel", role: .cancel) {
+                mapPendingLoad = nil
+            }
+        } message: { map in
+            Text("This replaces the current session and relocalizes ARKit from the saved world map.")
+        }
     }
 
     private var savedMapsCard: some View {
@@ -121,13 +153,28 @@ struct ScanningView: View {
                     showSaveMapSheet = true
                 }
                 .buttonStyle(.borderedProminent)
-                .disabled(!arServiceContainer.isARSessionActive || isSavingMap)
+                .disabled(
+                    !arServiceContainer.isARSessionActive
+                        || isSavingMap
+                        || isLoadingMap
+                        || arServiceContainer.isRestoringMap
+                )
 
-                Button("Load") {}
-                    .buttonStyle(.bordered)
-                    .disabled(true)
+                Button("Load") {
+                    mapSaveError = nil
+                    mapSaveMessage = nil
+                    refreshSavedMaps()
+                    showLoadMapSheet = true
+                }
+                .buttonStyle(.bordered)
+                .disabled(
+                    !arServiceContainer.isARSessionActive
+                        || isSavingMap
+                        || isLoadingMap
+                        || arServiceContainer.isRestoringMap
+                )
 
-                if isSavingMap {
+                if isSavingMap || isLoadingMap {
                     ProgressView()
                         .controlSize(.small)
                 }
@@ -148,11 +195,23 @@ struct ScanningView: View {
                     .foregroundStyle(.red)
                     .fixedSize(horizontal: false, vertical: true)
             }
+
+            if !arServiceContainer.liveMapSyncEnabled {
+                Button("Resume scanning") {
+                    arServiceContainer.resumeLiveMapSync()
+                    mapSaveMessage = "Live plane and point sync resumed."
+                }
+                .buttonStyle(.bordered)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(16)
         .background(.ultraThinMaterial)
         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+
+    private func refreshSavedMaps() {
+        savedMaps = (try? arServiceContainer.listSavedMaps()) ?? []
     }
 
     private func saveMap(named name: String) {
@@ -170,6 +229,29 @@ struct ScanningView: View {
             } catch {
                 await MainActor.run {
                     isSavingMap = false
+                    mapSaveError = error.localizedDescription
+                }
+            }
+        }
+    }
+
+    private func loadMap(id: String) {
+        isLoadingMap = true
+        mapSaveError = nil
+        mapSaveMessage = nil
+        mapPendingLoad = nil
+
+        Task {
+            do {
+                let manifest = try await arServiceContainer.loadRoomMap(id: id)
+                await MainActor.run {
+                    isLoadingMap = false
+                    mapSaveMessage = "Loaded \"\(manifest.displayName)\". Plane and point sync paused until you resume scanning."
+                    refreshSavedMaps()
+                }
+            } catch {
+                await MainActor.run {
+                    isLoadingMap = false
                     mapSaveError = error.localizedDescription
                 }
             }

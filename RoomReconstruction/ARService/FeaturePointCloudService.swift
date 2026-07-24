@@ -29,6 +29,7 @@ final class FeaturePointCloudService: NSObject {
 
     private weak var arView: ARView?
     private weak var pointSyncQueue: PointSyncQueue?
+    var allowsLiveSyncEnqueue = true
 
     private var framePointsAnchor: AnchorEntity?
     private var framePointsModel: ModelEntity?
@@ -95,6 +96,17 @@ final class FeaturePointCloudService: NSObject {
                 break
             }
         }
+    }
+
+    func applyLoaded(worldPoints: [FeaturePointSnapshot]) {
+        let positions = worldPoints.map { snapshot in
+            SIMD3(snapshot.position[0], snapshot.position[1], snapshot.position[2])
+        }
+        lastWorldMapPointPositions = positions
+        lastWorldMapIds = Set(worldPoints.map(\.id))
+        sentPointIds = lastWorldMapIds
+        updateWorldMapVisualization(positions: positions)
+        refreshVisibility()
     }
 
     // MARK: - Scene setup
@@ -213,23 +225,25 @@ final class FeaturePointCloudService: NSObject {
         let addedIds = currentIds.subtracting(lastWorldMapIds)
         let removedIds = lastWorldMapIds.subtracting(currentIds)
 
-        if !addedIds.isEmpty, let pointSyncQueue {
-            let snapshots = addedIds.compactMap { id -> FeaturePointSnapshot? in
-                guard let position = idToPosition[id] else { return nil }
-                return FeaturePointSnapshot(
-                    id: id,
-                    position: [position.x, position.y, position.z]
-                )
+        if allowsLiveSyncEnqueue, let pointSyncQueue {
+            if !addedIds.isEmpty {
+                let snapshots = addedIds.compactMap { id -> FeaturePointSnapshot? in
+                    guard let position = idToPosition[id] else { return nil }
+                    return FeaturePointSnapshot(
+                        id: id,
+                        position: [position.x, position.y, position.z]
+                    )
+                }
+                if !snapshots.isEmpty {
+                    pointSyncQueue.enqueue(.add(snapshots))
+                }
             }
-            if !snapshots.isEmpty {
-                pointSyncQueue.enqueue(.add(snapshots))
-            }
-        }
 
-        if !removedIds.isEmpty, let pointSyncQueue {
-            let idsToRemove = removedIds.filter { sentPointIds.contains($0) }
-            if !idsToRemove.isEmpty {
-                pointSyncQueue.enqueue(.remove(Array(idsToRemove)))
+            if !removedIds.isEmpty {
+                let idsToRemove = removedIds.filter { sentPointIds.contains($0) }
+                if !idsToRemove.isEmpty {
+                    pointSyncQueue.enqueue(.remove(Array(idsToRemove)))
+                }
             }
         }
 

@@ -32,4 +32,11 @@ enum ARWorldMapArchive {
             }
         }
     }
+
+    static func unarchive(_ data: Data) throws -> ARWorldMap {
+        guard let worldMap = try NSKeyedUnarchiver.unarchivedObject(ofClass: ARWorldMap.self, from: data) else {
+            throw RoomMapLoadError.worldMapCorrupt
+        }
+        return worldMap
+    }
 }
