@@ -199,7 +199,7 @@ struct ScanningView: View {
             if !arServiceContainer.liveMapSyncEnabled {
                 Button("Resume scanning") {
                     arServiceContainer.resumeLiveMapSync()
-                    mapSaveMessage = "Live plane and point sync resumed."
+                    mapSaveMessage = "Saved detections restored. Live plane and point sync resumed."
                 }
                 .buttonStyle(.bordered)
             }
@@ -246,7 +246,7 @@ struct ScanningView: View {
                 let manifest = try await arServiceContainer.loadRoomMap(id: id)
                 await MainActor.run {
                     isLoadingMap = false
-                    mapSaveMessage = "Loaded \"\(manifest.displayName)\". Plane and point sync paused until you resume scanning."
+                    mapSaveMessage = "Loaded \"\(manifest.displayName)\". Relocalize the room, then tap Resume scanning to restore saved detections."
                     refreshSavedMaps()
                 }
             } catch {
@@ -435,7 +435,10 @@ struct ScanningView: View {
         HStack {
             Button("Sync now") {
                 Task {
-                    await arServiceContainer.roomBatchSync.flush(container: arServiceContainer)
+                    await arServiceContainer.roomBatchSync.flush(
+                        container: arServiceContainer,
+                        force: true
+                    )
                 }
             }
             .buttonStyle(.borderedProminent)
@@ -625,7 +628,7 @@ struct ScanningView: View {
                 .font(.subheadline.weight(.semibold))
 
             legendRow(color: .orange, label: "Detected object border")
-            legendRow(color: .purple, label: "Detected Nex logo image border")
+            legendRow(color: .teal, label: "Detected display AprilTag border")
             legendRow(color: .red, label: "Origin +X axis")
             legendRow(color: .green, label: "Origin +Y axis")
             legendRow(color: .blue, label: "Origin +Z axis")

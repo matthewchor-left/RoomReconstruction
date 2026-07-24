@@ -81,6 +81,12 @@ final class RoomReconstructionTests: XCTestCase {
         )
     }
 
+    func testSyncRetryBackoffCapsAtMaximumDelay() {
+        XCTAssertEqual(RoomBatchSync.retryDelay(for: 1), 0.5)
+        XCTAssertEqual(RoomBatchSync.retryDelay(for: 2), 1.0)
+        XCTAssertEqual(RoomBatchSync.retryDelay(for: 20), RoomBatchSync.maximumRetryDelay)
+    }
+
     func testCameraAuthorizationMessages() {
         XCTAssertNil(QRCodeScannerAuthorization.errorMessage(for: .authorized))
         XCTAssertEqual(

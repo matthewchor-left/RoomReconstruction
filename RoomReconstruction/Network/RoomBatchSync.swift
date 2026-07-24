@@ -11,6 +11,7 @@ import Observation
 final class RoomBatchSync {
 
     static let defaultFlushInterval: TimeInterval = 0.2
+    static let maximumRetryDelay: TimeInterval = 5
 
     var remoteURLString = ""
     var autoFlushEnabled = false
@@ -31,6 +32,8 @@ final class RoomBatchSync {
     private let uploader = RoomBatchUploader()
     private var flushTask: Task<Void, Never>?
     private var idleWaiters: [CheckedContinuation<Void, Never>] = []
+    private var consecutiveFailureCount = 0
+    private var retryNotBefore: Date?
 
     func start(with container: ARServiceContainer) {
         stop()
@@ -87,10 +90,19 @@ final class RoomBatchSync {
         }
     }
 
-    func flush(container: ARServiceContainer) async {
+    static func retryDelay(for failureCount: Int) -> TimeInterval {
+        let exponent = max(0, failureCount - 1)
+        return min(0.5 * pow(2, Double(exponent)), maximumRetryDelay)
+    }
+
+    func flush(container: ARServiceContainer, force: Bool = false) async {
         guard !isSyncing else { return }
         guard !container.isRestoringMap else { return }
+        guard !container.hasPendingLoadedMapState else { return }
         guard isConnected, let url = RoomServerURL.parseRoomEndpoint(remoteURLString) else { return }
+        if !force, let retryNotBefore, retryNotBefore > Date() {
+            return
+        }
 
         beginSync()
         defer { finishSync() }
@@ -107,7 +119,13 @@ final class RoomBatchSync {
 
         beginSync()
         defer { finishSync() }
-        try await uploadBootstrap(batch, to: url, container: container)
+        do {
+            try await uploadBootstrap(batch, to: url, container: container)
+        } catch {
+            lastSyncError = error.localizedDescription
+            scheduleRetry()
+            throw error
+        }
     }
 
     private func beginSync() {
@@ -135,6 +153,7 @@ final class RoomBatchSync {
                 container.restorePlaneOps(batch.planeOps, for: batch.sessionId)
             }
             lastSyncError = error.localizedDescription
+            scheduleRetry()
             print("[RoomSync] failed seq=\(batch.sequence) error=\(error.localizedDescription)")
         }
     }
@@ -165,7 +184,14 @@ final class RoomBatchSync {
         lastSyncLog = completedLog
         lastSyncDate = Date()
         lastSyncError = nil
+        consecutiveFailureCount = 0
+        retryNotBefore = nil
         print("[RoomSync] success \(completedLog.logLine)")
+    }
+
+    private func scheduleRetry() {
+        consecutiveFailureCount += 1
+        retryNotBefore = Date().addingTimeInterval(Self.retryDelay(for: consecutiveFailureCount))
     }
 }
 

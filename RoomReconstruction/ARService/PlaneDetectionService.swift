@@ -37,7 +37,6 @@ final class PlaneDetectionService: NSObject {
         selectedFloorID = nil
         state = .scanning
         onSelectedFloorChanged?(nil)
-        planeSyncQueue?.reset()
         planeSyncQueue = nil
         arView = nil
     }
@@ -59,7 +58,7 @@ final class PlaneDetectionService: NSObject {
         selectedFloorID = nil
         onSelectedFloorChanged?(nil)
         state = PlaneDetectionState(
-            statusText: "Map loaded — relocalize to resume plane detection",
+            statusText: "Map loaded — relocalize, then resume scanning to restore detections",
             floorDetected: false,
             floorHeight: nil,
             selectedFloor: nil
@@ -294,7 +293,7 @@ final class PlaneDetectionService: NSObject {
         in arView: ARView
     ) {
         guard planeEntities[planeAnchor.identifier] == nil else { return }
-        guard let meshResult = PlaneMeshFactory.meshResult(from: planeAnchor) else { return }
+        guard let mesh = PlaneMeshFactory.mesh(from: planeAnchor) else { return }
 
         let placement = PlaneMeshFactory.modelPlacement(for: planeAnchor)
 
@@ -303,7 +302,7 @@ final class PlaneDetectionService: NSObject {
         material.roughness = 1.0
         material.metallic = 0.0
 
-        let model = ModelEntity(mesh: meshResult.mesh, materials: [material])
+        let model = ModelEntity(mesh: mesh, materials: [material])
         model.position = placement.position
         model.orientation = placement.orientation
 
@@ -314,7 +313,7 @@ final class PlaneDetectionService: NSObject {
     }
 
     private func updatePlaneEntity(for planeAnchor: ARPlaneAnchor, color: UIColor) {
-        guard let meshResult = PlaneMeshFactory.meshResult(from: planeAnchor),
+        guard let mesh = PlaneMeshFactory.mesh(from: planeAnchor),
               let anchorEntity = planeEntities[planeAnchor.identifier],
               let model = anchorEntity.children.first as? ModelEntity else {
             return
@@ -329,7 +328,7 @@ final class PlaneDetectionService: NSObject {
 
         model.position = placement.position
         model.orientation = placement.orientation
-        model.model = ModelComponent(mesh: meshResult.mesh, materials: [material])
+        model.model = ModelComponent(mesh: mesh, materials: [material])
     }
 
     private func updatePlaneMaterial(for planeID: UUID, color: UIColor) {

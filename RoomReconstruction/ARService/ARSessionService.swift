@@ -18,6 +18,8 @@ final class ARSessionService {
 
     func attach(to arView: ARView) {
         arView.automaticallyConfigureSession = false
+        // Unlit wireframes don't need env probes; avoids probe-consumer warnings on session reset.
+        arView.renderOptions.insert(.disableAREnvironmentLighting)
         self.arView = arView
         session = arView.session
     }
@@ -50,7 +52,7 @@ final class ARSessionService {
     func makeWorldTrackingConfiguration() -> ARWorldTrackingConfiguration {
         let configuration = ARWorldTrackingConfiguration()
         configuration.worldAlignment = .gravity
-        configuration.environmentTexturing = .automatic
+        configuration.environmentTexturing = .none
         return configuration
     }
 

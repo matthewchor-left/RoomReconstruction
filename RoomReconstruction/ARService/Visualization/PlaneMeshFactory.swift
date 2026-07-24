@@ -9,10 +9,6 @@ import RealityKit
 /// Builds RealityKit meshes from ARKit plane geometry.
 enum PlaneMeshFactory {
 
-    struct MeshResult {
-        let mesh: MeshResource
-    }
-
     /// Convex mesh from `ARPlaneAnchor.geometry` in the anchor's local space.
     static func mesh(from geometry: ARPlaneGeometry) -> MeshResource? {
         let positions = geometry.vertices.map { SIMD3<Float>($0) }
@@ -44,15 +40,15 @@ enum PlaneMeshFactory {
     }
 
     /// Geometry mesh when possible; rectangular fallback for early/incomplete detections.
-    static func meshResult(from anchor: ARPlaneAnchor) -> MeshResult? {
+    static func mesh(from anchor: ARPlaneAnchor) -> MeshResource? {
         if let geometryMesh = mesh(from: anchor.geometry) {
-            return MeshResult(mesh: geometryMesh)
+            return geometryMesh
         }
 
         let extent = anchor.planeExtent
         let width = max(extent.width, 0.05)
         let depth = max(extent.height, 0.05)
         let fallbackMesh = MeshResource.generatePlane(width: width, depth: depth)
-        return MeshResult(mesh: fallbackMesh)
+        return fallbackMesh
     }
 }

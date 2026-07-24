@@ -236,9 +236,7 @@ final class FeaturePointCloudService: NSObject {
             }
 
             if !removedIds.isEmpty {
-                if !removedIds.isEmpty {
-                    pointSyncQueue.enqueueRemoval(Array(removedIds))
-                }
+                pointSyncQueue.enqueueRemoval(Array(removedIds))
             }
         }
 

@@ -12,17 +12,6 @@ enum PlaneVisualizationStyle {
     static let classifiedAlpha: CGFloat = 0.22
     static let fallbackAlpha: CGFloat = 0.15
 
-    struct Style {
-        let label: String
-        let color: UIColor
-    }
-
-    static func style(for plane: ARPlaneAnchor, isSelectedFloor: Bool) -> Style {
-        let label = label(for: plane)
-        let color = color(for: plane, isSelectedFloor: isSelectedFloor)
-        return Style(label: label, color: color)
-    }
-
     static func label(for plane: ARPlaneAnchor) -> String {
         guard ARPlaneAnchor.isClassificationSupported else {
             return alignmentLabel(for: plane.alignment)
