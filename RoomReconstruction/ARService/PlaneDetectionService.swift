@@ -41,6 +41,17 @@ final class PlaneDetectionService: NSObject {
         arView = nil
     }
 
+    func planeSnapshots() -> [PlaneSnapshot] {
+        planeAnchors.values
+            .sorted { $0.identifier.uuidString < $1.identifier.uuidString }
+            .map { plane in
+                PlaneSnapshot.make(
+                    from: plane,
+                    isSelectedFloor: plane.identifier == selectedFloorID
+                )
+            }
+    }
+
     // MARK: - Incremental visualization
 
     private func handlePlaneAnchorUpdates(_ planes: [ARPlaneAnchor]) {

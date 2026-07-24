@@ -184,9 +184,9 @@ final class RoomReconstructionTests: XCTestCase {
 
         XCTAssertNotNil(center)
         XCTAssertEqual(center?.count, 3)
-        XCTAssertEqual(center?[0], 1.0 / 3.0, accuracy: 0.001)
-        XCTAssertEqual(center?[1], 0, accuracy: 0.001)
-        XCTAssertEqual(center?[2], 1.0 / 3.0, accuracy: 0.001)
+        XCTAssertEqual(Double(center![0]), 1.0 / 3.0, accuracy: 0.001)
+        XCTAssertEqual(Double(center![1]), 0, accuracy: 0.001)
+        XCTAssertEqual(Double(center![2]), 1.0 / 3.0, accuracy: 0.001)
     }
 
     func testRoomBatchPostResponseDefaultsMissingRegisterSceneFlag() throws {
@@ -203,6 +203,72 @@ final class RoomReconstructionTests: XCTestCase {
 
         XCTAssertTrue(response.ok)
         XCTAssertTrue(response.isRegisterScenePresented)
+    }
+
+    func testRoomMapStoreSaveCreatesFiles() throws {
+        let baseURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let store = RoomMapStore(baseURL: baseURL)
+
+        let state = SavedRoomMapState(
+            formatVersion: SavedRoomMapState.currentFormatVersion,
+            savedAt: 1_000,
+            worldMappingStatus: "mapped",
+            trackingState: "normal",
+            planes: [],
+            worldPoints: [FeaturePointSnapshot(id: 7, position: [1, 2, 3])],
+            playingArea: PlayingAreaSnapshot(
+                state: .idle,
+                floorPlaneID: nil,
+                vertices: [],
+                center: nil
+            ),
+            playground: PlaygroundSnapshot(
+                detected: false,
+                tracked: nil,
+                name: nil,
+                position: nil,
+                transform: nil,
+                center: nil,
+                extent: nil,
+                error: nil
+            ),
+            screen: ScreenSnapshot(
+                detected: false,
+                tracked: nil,
+                held: nil,
+                transform: nil,
+                width: nil,
+                height: nil,
+                error: nil
+            )
+        )
+
+        let manifest = try store.save(
+            displayName: "Test Map",
+            snapshot: RoomMapSnapshot(worldMapData: Data([0x01, 0x02]), state: state)
+        )
+
+        let mapURL = baseURL.appendingPathComponent(manifest.id, isDirectory: true)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: mapURL.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: mapURL.appendingPathComponent("manifest.json").path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: mapURL.appendingPathComponent("state.json").path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: mapURL.appendingPathComponent("worldmap.data").path))
+
+        let maps = try store.listMaps()
+        XCTAssertEqual(maps.count, 1)
+        XCTAssertEqual(maps[0].displayName, "Test Map")
+
+        let decodedState = try JSONDecoder().decode(
+            SavedRoomMapState.self,
+            from: Data(contentsOf: mapURL.appendingPathComponent("state.json"))
+        )
+        XCTAssertEqual(decodedState, state)
+    }
+
+    func testRoomMapNameFormatterRejectsBlankNames() {
+        XCTAssertNil(RoomMapNameFormatter.sanitized("   "))
+        XCTAssertEqual(RoomMapNameFormatter.sanitized("  Lab  "), "Lab")
     }
 
     func testDisplayScaleEstimatorUsesFullHeightTagLayout() {

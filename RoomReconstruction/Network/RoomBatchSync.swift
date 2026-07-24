@@ -88,7 +88,9 @@ final class RoomBatchSync {
         isSyncing = true
         defer { isSyncing = false }
 
-        let batch = container.makeRoomBatch()
+        let batch = await MainActor.run {
+            container.makeRoomBatch()
+        }
         let sentBefore = container.featurePointCloud.sentWorldPointCount
         let syncLog = RoomBatchSyncLog.make(from: batch, totalSentWorldPointCount: sentBefore)
         print("[RoomSync] sending \(syncLog.logLine)")

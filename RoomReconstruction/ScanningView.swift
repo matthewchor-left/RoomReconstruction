@@ -13,6 +13,10 @@ struct ScanningView: View {
     let onDisconnect: () -> Void
 
     @State private var isUIVisible = true
+    @State private var showSaveMapSheet = false
+    @State private var isSavingMap = false
+    @State private var mapSaveMessage: String?
+    @State private var mapSaveError: String?
 
     private var planeState: PlaneDetectionState {
         arServiceContainer.planeDetection.state
@@ -61,6 +65,7 @@ struct ScanningView: View {
                                 autoFlushEnabled: $syncService.autoFlushEnabled,
                                 syncService: syncService
                             )
+                            savedMapsCard
                             objectDetectionCard
                             screenDetectionCard
                             statusCard
@@ -85,6 +90,90 @@ struct ScanningView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         }
         .animation(.easeInOut(duration: 0.2), value: isUIVisible)
+        .sheet(isPresented: $showSaveMapSheet) {
+            SaveRoomMapSheet(
+                defaultName: RoomMapNameFormatter.defaultName(),
+                onSave: { name in
+                    showSaveMapSheet = false
+                    saveMap(named: name)
+                },
+                onCancel: {
+                    showSaveMapSheet = false
+                }
+            )
+        }
+    }
+
+    private var savedMapsCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Saved maps")
+                .font(.headline)
+
+            Text("Save the current world map and all detections for a future session.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+
+            HStack {
+                Button("Save") {
+                    mapSaveError = nil
+                    mapSaveMessage = nil
+                    showSaveMapSheet = true
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(!arServiceContainer.isARSessionActive || isSavingMap)
+
+                Button("Load") {}
+                    .buttonStyle(.bordered)
+                    .disabled(true)
+
+                if isSavingMap {
+                    ProgressView()
+                        .controlSize(.small)
+                }
+
+                Spacer()
+            }
+
+            if let mapSaveMessage {
+                Text(mapSaveMessage)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            if let mapSaveError {
+                Text(mapSaveError)
+                    .font(.caption)
+                    .foregroundStyle(.red)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(16)
+        .background(.ultraThinMaterial)
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+
+    private func saveMap(named name: String) {
+        isSavingMap = true
+        mapSaveError = nil
+        mapSaveMessage = nil
+
+        Task {
+            do {
+                let manifest = try await arServiceContainer.saveRoomMap(named: name)
+                await MainActor.run {
+                    isSavingMap = false
+                    mapSaveMessage = "Saved \"\(manifest.displayName)\"."
+                }
+            } catch {
+                await MainActor.run {
+                    isSavingMap = false
+                    mapSaveError = error.localizedDescription
+                }
+            }
+        }
     }
 
     private var objectHeadline: String {

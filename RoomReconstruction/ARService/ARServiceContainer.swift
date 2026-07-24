@@ -22,12 +22,17 @@ final class ARServiceContainer {
 
     private let sessionService = ARSessionService()
     private let delegateMultiplexer = ARSessionDelegateMultiplexer()
+    private let roomMapStore = RoomMapStore()
     private var activeConfiguration: ARWorldTrackingConfiguration?
     private var isSessionPausedForHandoff = false
     private var qrPairingPauseActive = false
     private var backgroundPauseActive = false
     private var syncSessionId = UUID()
     private var syncSequence = 0
+
+    var isARSessionActive: Bool {
+        sessionService.session != nil && !isSessionPausedForHandoff
+    }
 
     func start(in arView: ARView) {
         sessionService.attach(to: arView)
@@ -119,6 +124,7 @@ final class ARServiceContainer {
         sessionService.detach()
     }
 
+    @MainActor
     func makeRoomBatch() -> RoomBatch {
         let camera = sessionService.session?.currentFrame?.camera
         syncSequence += 1
@@ -133,7 +139,7 @@ final class ARServiceContainer {
             framePoints: featurePointCloud.framePointPositions(),
             worldMappingStatus: featurePointCloud.worldMappingStatus,
             trackingState: camera?.trackingState,
-            camera: camera
+            phone: camera.map { DetectionSnapshotBuilder.phoneSnapshot(transform: $0.transform) }
         )
     }
 
@@ -149,6 +155,33 @@ final class ARServiceContainer {
     func restorePlaneOps(_ ops: [PlaneOp], for sessionID: String) {
         guard isCurrentSession(sessionID) else { return }
         planeSyncQueue.restore(ops)
+    }
+
+    @MainActor
+    func captureRoomMapSnapshot() async throws -> RoomMapSnapshot {
+        guard isARSessionActive, let session = sessionService.session else {
+            throw RoomMapSaveError.arSessionUnavailable
+        }
+
+        let camera = session.currentFrame?.camera
+        guard case .normal = camera?.trackingState else {
+            throw RoomMapSaveError.trackingNotReady
+        }
+
+        let (worldMap, worldMapData) = try await ARWorldMapArchive.capture(from: session)
+        let state = RoomMapSnapshotBuilder.makeState(
+            from: self,
+            worldMap: worldMap,
+            trackingState: camera?.trackingState,
+            worldMappingStatus: featurePointCloud.worldMappingStatus
+        )
+
+        return RoomMapSnapshot(worldMapData: worldMapData, state: state)
+    }
+
+    func saveRoomMap(named displayName: String) async throws -> RoomMapManifest {
+        let snapshot = try await captureRoomMapSnapshot()
+        return try roomMapStore.save(displayName: displayName, snapshot: snapshot)
     }
 
     private func pauseSessionIfNeeded() {
