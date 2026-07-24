@@ -10,7 +10,7 @@ import Observation
 @Observable
 final class RoomBatchSync {
 
-    static let defaultFlushInterval: TimeInterval = 0.5
+    static let defaultFlushInterval: TimeInterval = 0.2
 
     var remoteURLString = ""
     var autoFlushEnabled = false
