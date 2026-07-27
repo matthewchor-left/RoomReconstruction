@@ -8,26 +8,18 @@ import SwiftUI
 struct ContentView: View {
 
     @Environment(\.scenePhase) private var scenePhase
+    @State private var coordinator = RoomFlowCoordinator()
     @State private var arServiceContainer = ARServiceContainer()
     @State private var showPairing = false
     @State private var handoffTask: Task<Void, Never>?
 
     var body: some View {
-        ScanningView(
-            arServiceContainer: arServiceContainer,
-            onConnect: beginQRPairing,
-            onDisconnect: disconnectFromServer
-        )
-        .fullScreenCover(isPresented: $showPairing) {
-            ServerPairingView(
-                onConnected: { roomURL in
-                    arServiceContainer.roomBatchSync.remoteURLString = roomURL
-                    arServiceContainer.roomBatchSync.autoFlushEnabled = true
-                    showPairing = false
-                },
-                onDismiss: { showPairing = false },
-                onPairingEnded: finishQRPairing
-            )
+        Group {
+            if coordinator.showsLegacyScanningUI {
+                legacyScanningView
+            } else {
+                flowSceneView
+            }
         }
         .onChange(of: scenePhase) { _, newPhase in
             guard !showPairing else { return }
@@ -44,6 +36,44 @@ struct ContentView: View {
             @unknown default:
                 break
             }
+        }
+    }
+
+    @ViewBuilder
+    private var flowSceneView: some View {
+        switch coordinator.scene {
+        case .connect:
+            FlowConnectPlaceholderView(onOpenLegacy: coordinator.showLegacyScanning)
+        case .home:
+            FlowHomePlaceholderView(onOpenLegacy: coordinator.showLegacyScanning)
+        case .setup:
+            if let stage = coordinator.setupStage {
+                FlowSetupPlaceholderView(
+                    stage: stage,
+                    onOpenLegacy: coordinator.showLegacyScanning
+                )
+            }
+        case .live:
+            FlowLivePlaceholderView(onOpenLegacy: coordinator.showLegacyScanning)
+        }
+    }
+
+    private var legacyScanningView: some View {
+        ScanningView(
+            arServiceContainer: arServiceContainer,
+            onConnect: beginQRPairing,
+            onDisconnect: disconnectFromServer
+        )
+        .fullScreenCover(isPresented: $showPairing) {
+            ServerPairingView(
+                onConnected: { roomURL in
+                    arServiceContainer.roomBatchSync.remoteURLString = roomURL
+                    arServiceContainer.roomBatchSync.autoFlushEnabled = true
+                    showPairing = false
+                },
+                onDismiss: { showPairing = false },
+                onPairingEnded: finishQRPairing
+            )
         }
     }
 

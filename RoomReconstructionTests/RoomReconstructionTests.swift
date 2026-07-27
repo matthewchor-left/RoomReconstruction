@@ -398,6 +398,141 @@ final class RoomReconstructionTests: XCTestCase {
         XCTAssertEqual(Double(estimate.displayDiagonalM), Double(estimate.displayHeightM) * sqrt(337) / 9, accuracy: 0.001)
     }
 
+    func testRoomFlowCoordinatorStartsOnLegacyScanningFallback() {
+        let coordinator = RoomFlowCoordinator()
+
+        XCTAssertTrue(coordinator.showsLegacyScanningUI)
+        XCTAssertEqual(coordinator.scene, .connect)
+        XCTAssertNil(coordinator.setupStage)
+    }
+
+    func testRoomFlowCoordinatorConnectSucceededMovesToHome() {
+        let coordinator = RoomFlowCoordinator()
+
+        coordinator.connectSucceeded()
+
+        XCTAssertEqual(coordinator.scene, .home)
+        XCTAssertFalse(coordinator.showsLegacyScanningUI)
+    }
+
+    func testRoomFlowCoordinatorDisconnectResetsToConnect() {
+        let coordinator = RoomFlowCoordinator()
+        coordinator.connectSucceeded()
+        coordinator.startCreateSetupRun()
+        coordinator.advanceSetupStage()
+
+        coordinator.disconnect()
+
+        XCTAssertEqual(coordinator.scene, .connect)
+        XCTAssertNil(coordinator.setupStage)
+        XCTAssertNil(coordinator.setupRunKind)
+        XCTAssertTrue(coordinator.invalidatedConfirmationStages.isEmpty)
+    }
+
+    func testRoomFlowCoordinatorCreatePathAdvancesThroughSetupStages() {
+        let coordinator = RoomFlowCoordinator()
+        coordinator.connectSucceeded()
+        coordinator.startCreateSetupRun()
+
+        XCTAssertEqual(coordinator.setupStage, .scanning)
+        XCTAssertEqual(coordinator.setupRunKind, .create)
+
+        coordinator.advanceSetupStage()
+        XCTAssertEqual(coordinator.setupStage, .floorSelect)
+
+        coordinator.advanceSetupStage()
+        XCTAssertEqual(coordinator.setupStage, .screenSelect)
+
+        coordinator.advanceSetupStage()
+        XCTAssertEqual(coordinator.setupStage, .playingArea)
+    }
+
+    func testRoomFlowCoordinatorLoadedPathStartsAtRelocalizing() {
+        let coordinator = RoomFlowCoordinator()
+        coordinator.connectSucceeded()
+        coordinator.startLoadedSetupRun()
+
+        XCTAssertEqual(coordinator.setupRunKind, .load)
+        XCTAssertEqual(coordinator.setupStage, .relocalizing)
+
+        coordinator.advanceSetupStage()
+        XCTAssertEqual(coordinator.setupStage, .floorSelect)
+    }
+
+    func testRoomFlowCoordinatorEnterLiveRequiresPlayingArea() {
+        let coordinator = RoomFlowCoordinator()
+        coordinator.connectSucceeded()
+        coordinator.startCreateSetupRun()
+        coordinator.advanceSetupStage()
+
+        coordinator.enterLive()
+
+        XCTAssertEqual(coordinator.scene, .setup)
+        XCTAssertEqual(coordinator.setupStage, .floorSelect)
+
+        coordinator.advanceSetupStage()
+        coordinator.advanceSetupStage()
+        coordinator.enterLive()
+
+        XCTAssertEqual(coordinator.scene, .live)
+        XCTAssertNil(coordinator.setupStage)
+        XCTAssertNil(coordinator.setupRunKind)
+    }
+
+    func testRoomFlowCoordinatorGoBackInvalidatesLaterConfirmations() {
+        let coordinator = RoomFlowCoordinator()
+        coordinator.connectSucceeded()
+        coordinator.startCreateSetupRun()
+        coordinator.advanceSetupStage()
+        coordinator.advanceSetupStage()
+        coordinator.advanceSetupStage()
+
+        XCTAssertEqual(coordinator.setupStage, .playingArea)
+
+        coordinator.goBackInSetup()
+
+        XCTAssertEqual(coordinator.setupStage, .screenSelect)
+        XCTAssertEqual(coordinator.invalidatedConfirmationStages, [.playingArea])
+
+        coordinator.goBackInSetup()
+
+        XCTAssertEqual(coordinator.setupStage, .floorSelect)
+        XCTAssertEqual(
+            coordinator.invalidatedConfirmationStages,
+            [.screenSelect, .playingArea]
+        )
+    }
+
+    func testRoomFlowCoordinatorGoBackFromFloorSelectReturnsToScanningForCreate() {
+        let coordinator = RoomFlowCoordinator()
+        coordinator.connectSucceeded()
+        coordinator.startCreateSetupRun()
+        coordinator.advanceSetupStage()
+
+        coordinator.goBackInSetup()
+
+        XCTAssertEqual(coordinator.setupStage, .scanning)
+        XCTAssertEqual(
+            coordinator.invalidatedConfirmationStages,
+            [.floorSelect, .screenSelect, .playingArea]
+        )
+    }
+
+    func testRoomFlowCoordinatorGoBackFromFloorSelectReturnsToRelocalizingForLoad() {
+        let coordinator = RoomFlowCoordinator()
+        coordinator.connectSucceeded()
+        coordinator.startLoadedSetupRun()
+        coordinator.advanceSetupStage()
+
+        coordinator.goBackInSetup()
+
+        XCTAssertEqual(coordinator.setupStage, .relocalizing)
+        XCTAssertEqual(
+            coordinator.invalidatedConfirmationStages,
+            [.floorSelect, .screenSelect, .playingArea]
+        )
+    }
+
     func testPlayingAreaCaptureStartsAndCancelsWithoutARView() {
         let service = PlayingAreaCaptureService()
         let floor = FloorPlaneInfo(
