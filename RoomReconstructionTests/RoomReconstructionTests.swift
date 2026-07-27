@@ -405,6 +405,13 @@ final class RoomReconstructionTests: XCTestCase {
         XCTAssertTrue(RoomScene.live.mountsARView)
     }
 
+    func testBetaCalibrationAvailableOnlyInLiveScene() {
+        XCTAssertFalse(RoomScene.connect.allowsBetaCalibration)
+        XCTAssertFalse(RoomScene.home.allowsBetaCalibration)
+        XCTAssertFalse(RoomScene.setup.allowsBetaCalibration)
+        XCTAssertTrue(RoomScene.live.allowsBetaCalibration)
+    }
+
     func testRoomFlowCoordinatorStartsOnConnectScene() {
         let coordinator = RoomFlowCoordinator()
 

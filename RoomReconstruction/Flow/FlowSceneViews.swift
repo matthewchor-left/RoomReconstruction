@@ -622,6 +622,7 @@ struct FlowLiveView: View {
                         .font(.largeTitle.bold())
 
                     liveSyncCard(autoFlushEnabled: $syncService.autoFlushEnabled, syncService: syncService)
+                    liveBetaCalibrationCard(syncService: syncService)
                     liveSaveMapCard
                 }
                 .padding(.horizontal, 16)
@@ -642,6 +643,54 @@ struct FlowLiveView: View {
                 }
             )
         }
+    }
+
+    private func liveBetaCalibrationCard(syncService: RoomBatchSync) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("β calibration")
+                .font(.headline)
+
+            Text("Refine ankle-height β in Unity after setup. Requires Unity body-pose detection and room sync.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+
+            HStack {
+                Button("Calibrate β") {
+                    Task {
+                        await syncService.invokeBetaValueEstimator(container: arServiceContainer)
+                    }
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(syncService.isInvokingBetaCalibration || !syncService.isConnected)
+
+                if syncService.isInvokingBetaCalibration {
+                    ProgressView()
+                        .controlSize(.small)
+                }
+
+                Spacer()
+            }
+
+            if syncService.isInvokingBetaCalibration {
+                Text("Requesting β calibration…")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            } else if let error = syncService.lastBetaCalibrationError {
+                Text("β calibration request failed: \(error)")
+                    .font(.caption)
+                    .foregroundStyle(.red)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else if let requestDate = syncService.lastBetaCalibrationRequestDate {
+                Text("β calibration requested: \(requestDate.formatted(date: .omitted, time: .standard))")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(16)
+        .background(.ultraThinMaterial)
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 
     private var liveSaveMapCard: some View {

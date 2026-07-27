@@ -19,6 +19,10 @@ enum RoomScene: Equatable {
             return true
         }
     }
+
+    var allowsBetaCalibration: Bool {
+        self == .live
+    }
 }
 
 enum SetupStage: Equatable, CaseIterable {

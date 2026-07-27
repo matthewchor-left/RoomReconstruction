@@ -67,7 +67,7 @@ final class RoomBatchSync {
         }
     }
 
-    func invokeBetaValueEstimator() async {
+    func invokeBetaValueEstimator(container: ARServiceContainer) async {
         guard !isInvokingBetaCalibration else { return }
         guard let roomURL = RoomServerURL.parseRoomEndpoint(remoteURLString),
               let calibrationURL = RoomServerURL.betaCalibrationURL(for: roomURL)
@@ -84,6 +84,8 @@ final class RoomBatchSync {
             lastBetaCalibrationRequestDate = Date()
             lastBetaCalibrationError = nil
             print("[RoomSync] beta calibration requested")
+            autoFlushEnabled = true
+            await flush(container: container, force: true)
         } catch {
             lastBetaCalibrationError = error.localizedDescription
             print("[RoomSync] beta calibration request failed: \(error.localizedDescription)")
