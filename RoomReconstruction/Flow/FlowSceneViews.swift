@@ -5,15 +5,15 @@
 
 import SwiftUI
 
-struct FlowConnectPlaceholderView: View {
-    let onOpenLegacy: () -> Void
+struct FlowConnectView: View {
+    let onConnected: (String) -> Void
 
     var body: some View {
-        placeholderScene(
-            title: "Connect",
-            detail: "QR pairing will be the entry scene in a later phase.",
-            actionTitle: "Open legacy scanning UI",
-            action: onOpenLegacy
+        ServerPairingView(
+            allowsDismiss: false,
+            onConnected: onConnected,
+            onDismiss: {},
+            onPairingEnded: {}
         )
     }
 }

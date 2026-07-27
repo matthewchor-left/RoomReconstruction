@@ -398,10 +398,10 @@ final class RoomReconstructionTests: XCTestCase {
         XCTAssertEqual(Double(estimate.displayDiagonalM), Double(estimate.displayHeightM) * sqrt(337) / 9, accuracy: 0.001)
     }
 
-    func testRoomFlowCoordinatorStartsOnLegacyScanningFallback() {
+    func testRoomFlowCoordinatorStartsOnConnectScene() {
         let coordinator = RoomFlowCoordinator()
 
-        XCTAssertTrue(coordinator.showsLegacyScanningUI)
+        XCTAssertFalse(coordinator.showsLegacyScanningUI)
         XCTAssertEqual(coordinator.scene, .connect)
         XCTAssertNil(coordinator.setupStage)
     }

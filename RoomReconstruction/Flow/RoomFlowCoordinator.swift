@@ -31,7 +31,7 @@ final class RoomFlowCoordinator {
     private(set) var scene: RoomScene = .connect
     private(set) var setupStage: SetupStage?
     private(set) var setupRunKind: SetupRunKind?
-    private(set) var showsLegacyScanningUI = true
+    private(set) var showsLegacyScanningUI = false
     private(set) var invalidatedConfirmationStages: Set<SetupStage> = []
 
     func showLegacyScanning() {

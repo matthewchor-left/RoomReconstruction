@@ -7,6 +7,7 @@ import SwiftUI
 
 struct ServerPairingView: View {
 
+    var allowsDismiss = true
     let onConnected: (String) -> Void
     let onDismiss: () -> Void
     let onPairingEnded: () -> Void
@@ -44,21 +45,23 @@ struct ServerPairingView: View {
             .ignoresSafeArea()
 
             VStack(spacing: 20) {
-                HStack {
-                    Button(action: onDismiss) {
-                        Image(systemName: "xmark")
-                            .font(.body.weight(.semibold))
-                            .foregroundStyle(.white)
-                            .frame(width: 36, height: 36)
-                            .background(.black.opacity(0.45))
-                            .clipShape(Circle())
-                    }
-                    .accessibilityLabel("Close")
+                if allowsDismiss {
+                    HStack {
+                        Button(action: onDismiss) {
+                            Image(systemName: "xmark")
+                                .font(.body.weight(.semibold))
+                                .foregroundStyle(.white)
+                                .frame(width: 36, height: 36)
+                                .background(.black.opacity(0.45))
+                                .clipShape(Circle())
+                        }
+                        .accessibilityLabel("Close")
 
-                    Spacer()
+                        Spacer()
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.top, 8)
                 }
-                .padding(.horizontal, 16)
-                .padding(.top, 8)
 
                 VStack(spacing: 8) {
                     Text("Connect to viewer")

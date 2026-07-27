@@ -43,7 +43,7 @@ struct ContentView: View {
     private var flowSceneView: some View {
         switch coordinator.scene {
         case .connect:
-            FlowConnectPlaceholderView(onOpenLegacy: coordinator.showLegacyScanning)
+            FlowConnectView(onConnected: handleConnectSucceeded)
         case .home:
             FlowHomePlaceholderView(onOpenLegacy: coordinator.showLegacyScanning)
         case .setup:
@@ -98,6 +98,12 @@ struct ContentView: View {
     private func disconnectFromServer() {
         arServiceContainer.roomBatchSync.remoteURLString = ""
         arServiceContainer.roomBatchSync.autoFlushEnabled = false
+    }
+
+    private func handleConnectSucceeded(roomURL: String) {
+        arServiceContainer.roomBatchSync.remoteURLString = roomURL
+        arServiceContainer.roomBatchSync.autoFlushEnabled = true
+        coordinator.connectSucceeded()
     }
 }
 
