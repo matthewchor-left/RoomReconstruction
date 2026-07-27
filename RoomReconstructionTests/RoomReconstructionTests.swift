@@ -574,6 +574,97 @@ final class RoomReconstructionTests: XCTestCase {
         )
     }
 
+    func testRoomFlowCoordinatorCanGoBackInSetup() {
+        let coordinator = RoomFlowCoordinator()
+        coordinator.connectSucceeded()
+        coordinator.startCreateSetupRun()
+
+        XCTAssertFalse(coordinator.canGoBackInSetup())
+
+        coordinator.advanceSetupStage()
+
+        XCTAssertTrue(coordinator.canGoBackInSetup())
+    }
+
+    func testScanReadinessRequiresNormalTrackingAndMappedWorld() {
+        XCTAssertTrue(
+            ScanReadiness.isScanComplete(
+                trackingState: .normal,
+                worldMappingStatus: .mapped
+            )
+        )
+        XCTAssertFalse(
+            ScanReadiness.isScanComplete(
+                trackingState: .limited(.initializing),
+                worldMappingStatus: .mapped
+            )
+        )
+        XCTAssertFalse(
+            ScanReadiness.isScanComplete(
+                trackingState: .normal,
+                worldMappingStatus: .extending
+            )
+        )
+    }
+
+    func testScanReadinessTrackingNormal() {
+        XCTAssertTrue(ScanReadiness.isTrackingNormal(.normal))
+        XCTAssertFalse(ScanReadiness.isTrackingNormal(.limited(.relocalizing)))
+        XCTAssertFalse(ScanReadiness.isTrackingNormal(nil))
+    }
+
+    func testSetupStagePolicyScanningEnablesPlaneAndPointSync() {
+        let configuration = SetupStagePolicy.configuration(
+            scene: .setup,
+            setupStage: .scanning,
+            hasPendingLoadedMapState: false
+        )
+
+        XCTAssertTrue(configuration.allowsPlaneSyncEnqueue)
+        XCTAssertTrue(configuration.allowsPointSyncEnqueue)
+        XCTAssertTrue(configuration.liveMapSyncEnabled)
+    }
+
+    func testSetupStagePolicyRelocalizingDisablesLiveSync() {
+        let configuration = SetupStagePolicy.configuration(
+            scene: .setup,
+            setupStage: .relocalizing,
+            hasPendingLoadedMapState: true
+        )
+
+        XCTAssertFalse(configuration.allowsPlaneSyncEnqueue)
+        XCTAssertFalse(configuration.allowsPointSyncEnqueue)
+        XCTAssertFalse(configuration.liveMapSyncEnabled)
+    }
+
+    func testSetupStagePolicyLoadedConfirmStagesKeepDeferredGeometry() {
+        let configuration = SetupStagePolicy.configuration(
+            scene: .setup,
+            setupStage: .floorSelect,
+            hasPendingLoadedMapState: true
+        )
+
+        XCTAssertTrue(configuration.allowsPlaneSyncEnqueue)
+        XCTAssertTrue(configuration.allowsPointSyncEnqueue)
+        XCTAssertFalse(configuration.liveMapSyncEnabled)
+    }
+
+    func testARServiceContainerApplyStagePolicyGatesSyncEnqueue() {
+        let container = ARServiceContainer()
+
+        container.applyStagePolicy(scene: .setup, setupStage: .relocalizing)
+
+        XCTAssertFalse(container.planeDetection.allowsLiveSyncEnqueue)
+        XCTAssertFalse(container.featurePointCloud.allowsLiveSyncEnqueue)
+        XCTAssertFalse(container.liveMapSyncEnabled)
+
+        container.applyStagePolicy(scene: .setup, setupStage: .scanning)
+
+        XCTAssertTrue(container.planeDetection.allowsLiveSyncEnqueue)
+        XCTAssertTrue(container.featurePointCloud.allowsLiveSyncEnqueue)
+        XCTAssertTrue(container.liveMapSyncEnabled)
+    }
+
     func testPlayingAreaCaptureStartsAndCancelsWithoutARView() {
         let service = PlayingAreaCaptureService()
         let floor = FloorPlaneInfo(

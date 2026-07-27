@@ -7,6 +7,10 @@ import ARKit
 
 enum TrackingStateLabel {
 
+    static func displayValue(_ state: ARCamera.TrackingState?) -> String {
+        protocolValue(state).replacingOccurrences(of: "_", with: " ")
+    }
+
     static func protocolValue(_ state: ARCamera.TrackingState?) -> String {
         guard let state else { return "unavailable" }
         switch state {

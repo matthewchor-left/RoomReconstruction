@@ -3,6 +3,7 @@
 //  RoomReconstruction
 //
 
+import ARKit
 import SwiftUI
 
 struct FlowConnectView: View {
@@ -121,6 +122,198 @@ struct FlowHomeView: View {
             savedMaps = []
             listMapsError = error.localizedDescription
         }
+    }
+}
+
+struct FlowSetupView: View {
+    let stage: SetupStage
+    @Bindable var arServiceContainer: ARServiceContainer
+    let canGoBack: Bool
+    let onContinue: () -> Void
+    let onBack: () -> Void
+    let onAbortToHome: () -> Void
+    let onOpenLegacy: () -> Void
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Spacer()
+
+            Group {
+                switch stage {
+                case .scanning:
+                    FlowScanningStageView(arServiceContainer: arServiceContainer)
+                case .relocalizing:
+                    FlowRelocalizingStageView(arServiceContainer: arServiceContainer)
+                case .floorSelect, .screenSelect, .playingArea:
+                    FlowSetupPlaceholderView(stage: stage, onOpenLegacy: onOpenLegacy)
+                }
+            }
+            .padding(.horizontal)
+
+            setupControls
+                .padding()
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    @ViewBuilder
+    private var setupControls: some View {
+        switch stage {
+        case .scanning, .relocalizing:
+            HStack(spacing: 12) {
+                Button("Back", action: onBack)
+                    .buttonStyle(.bordered)
+                    .disabled(!canGoBack)
+
+                Button("Home", action: onAbortToHome)
+                    .buttonStyle(.bordered)
+
+                Button("Continue", action: onContinue)
+                    .buttonStyle(.borderedProminent)
+                    .disabled(!canContinue)
+            }
+        default:
+            EmptyView()
+        }
+    }
+
+    private var canContinue: Bool {
+        switch stage {
+        case .scanning:
+            arServiceContainer.isScanComplete
+        case .relocalizing:
+            arServiceContainer.isTrackingNormal && !arServiceContainer.isRestoringMap
+        default:
+            false
+        }
+    }
+}
+
+struct FlowScanningStageView: View {
+    @Bindable var arServiceContainer: ARServiceContainer
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text("Scanning")
+                .font(.largeTitle.bold())
+
+            scanningGuidanceCard
+
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Scan complete checklist")
+                    .font(.subheadline.weight(.semibold))
+
+                checklistRow(
+                    title: "Tracking normal",
+                    isComplete: arServiceContainer.isTrackingNormal,
+                    detail: TrackingStateLabel.displayValue(arServiceContainer.featurePointCloud.trackingState)
+                )
+                checklistRow(
+                    title: "World map mapped",
+                    isComplete: arServiceContainer.featurePointCloud.worldMappingStatus == .mapped,
+                    detail: WorldMappingStatusLabel.displayValue(
+                        arServiceContainer.featurePointCloud.worldMappingStatus
+                    )
+                )
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(16)
+            .background(.ultraThinMaterial)
+            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        }
+    }
+
+    private var scanningGuidanceCard: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("How to scan")
+                .font(.subheadline.weight(.semibold))
+
+            Text("Move slowly and cover the whole room.")
+            Text("Point at floors and walls from different angles.")
+            Text("Keep the room well lit.")
+        }
+        .font(.caption)
+        .foregroundStyle(.secondary)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(16)
+        .background(.ultraThinMaterial)
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+}
+
+struct FlowRelocalizingStageView: View {
+    @Bindable var arServiceContainer: ARServiceContainer
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text("Relocalizing")
+                .font(.largeTitle.bold())
+
+            relocalizingGuidanceCard
+
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Tracking status")
+                    .font(.subheadline.weight(.semibold))
+
+                if arServiceContainer.isRestoringMap {
+                    HStack(spacing: 8) {
+                        ProgressView()
+                            .controlSize(.small)
+                        Text("Loading saved map…")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+
+                checklistRow(
+                    title: "Tracking normal",
+                    isComplete: arServiceContainer.isTrackingNormal,
+                    detail: TrackingStateLabel.displayValue(arServiceContainer.featurePointCloud.trackingState)
+                )
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(16)
+            .background(.ultraThinMaterial)
+            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        }
+    }
+
+    private var relocalizingGuidanceCard: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Align with the saved map")
+                .font(.subheadline.weight(.semibold))
+
+            Text("Walk to a familiar part of the room.")
+            Text("Point at distinctive features from the saved scan.")
+            Text("Hold steady until tracking stabilizes.")
+        }
+        .font(.caption)
+        .foregroundStyle(.secondary)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(16)
+        .background(.ultraThinMaterial)
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+}
+
+private func checklistRow(title: String, isComplete: Bool, detail: String) -> some View {
+    HStack(alignment: .top, spacing: 10) {
+        Image(systemName: isComplete ? "checkmark.circle.fill" : "circle")
+            .foregroundStyle(isComplete ? .green : .secondary)
+
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title)
+                .font(.subheadline)
+            Text(detail)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+
+        Spacer(minLength: 0)
+
+        Text(isComplete ? "Ready" : "Waiting")
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(isComplete ? .green : .secondary)
     }
 }
 

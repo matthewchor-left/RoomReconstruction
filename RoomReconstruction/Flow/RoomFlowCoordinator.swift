@@ -116,6 +116,15 @@ final class RoomFlowCoordinator {
         setupStage = previousStage
     }
 
+    func canGoBackInSetup() -> Bool {
+        guard scene == .setup,
+              let currentStage = setupStage,
+              let runKind = setupRunKind
+        else { return false }
+
+        return Self.previousStage(before: currentStage, runKind: runKind) != nil
+    }
+
     func enterLive() {
         guard scene == .setup, setupStage == .playingArea else { return }
 

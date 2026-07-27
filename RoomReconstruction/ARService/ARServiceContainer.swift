@@ -41,6 +41,28 @@ final class ARServiceContainer {
         pendingLoadedState != nil
     }
 
+    var isScanComplete: Bool {
+        ScanReadiness.isScanComplete(
+            trackingState: featurePointCloud.trackingState,
+            worldMappingStatus: featurePointCloud.worldMappingStatus
+        )
+    }
+
+    var isTrackingNormal: Bool {
+        ScanReadiness.isTrackingNormal(featurePointCloud.trackingState)
+    }
+
+    func applyStagePolicy(scene: RoomScene, setupStage: SetupStage?) {
+        let configuration = SetupStagePolicy.configuration(
+            scene: scene,
+            setupStage: setupStage,
+            hasPendingLoadedMapState: hasPendingLoadedMapState
+        )
+        planeDetection.allowsLiveSyncEnqueue = configuration.allowsPlaneSyncEnqueue
+        featurePointCloud.allowsLiveSyncEnqueue = configuration.allowsPointSyncEnqueue
+        liveMapSyncEnabled = configuration.liveMapSyncEnabled
+    }
+
     var isARSessionActive: Bool {
         sessionService.session != nil && !isSessionPausedForHandoff
     }

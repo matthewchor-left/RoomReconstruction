@@ -26,6 +26,7 @@ final class FeaturePointCloudService: NSObject {
     private(set) var framePointCount = 0
     private(set) var worldMapPointCount = 0
     private(set) var worldMappingStatus: ARFrame.WorldMappingStatus = .notAvailable
+    private(set) var trackingState: ARCamera.TrackingState?
 
     private weak var arView: ARView?
     private weak var pointSyncQueue: PointSyncQueue?
@@ -64,6 +65,7 @@ final class FeaturePointCloudService: NSObject {
         framePointCount = 0
         worldMapPointCount = 0
         worldMappingStatus = .notAvailable
+        trackingState = nil
         lastWorldMapFetchTime = 0
         lastFramePointPositions = []
         lastWorldMapPointPositions = []
@@ -289,6 +291,7 @@ extension FeaturePointCloudService: ARSessionDelegate {
 
         MainThread.perform {
             self.worldMappingStatus = mappingStatus
+            self.trackingState = frame.camera.trackingState
             self.updateFrameFeaturePoints(positions: featurePointPositions, timestamp: timestamp)
             self.maybeFetchWorldMapFeaturePoints(
                 mappingStatus: mappingStatus,

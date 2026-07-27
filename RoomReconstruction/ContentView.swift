@@ -63,8 +63,13 @@ struct ContentView: View {
                 )
             case .setup:
                 if let stage = coordinator.setupStage {
-                    FlowSetupPlaceholderView(
+                    FlowSetupView(
                         stage: stage,
+                        arServiceContainer: arServiceContainer,
+                        canGoBack: coordinator.canGoBackInSetup(),
+                        onContinue: advanceSetupStage,
+                        onBack: coordinator.goBackInSetup,
+                        onAbortToHome: abortSetupRunToHome,
                         onOpenLegacy: coordinator.showLegacyScanning
                     )
                 }
@@ -80,16 +85,19 @@ struct ContentView: View {
             Text(mapLoadError ?? "")
         }
         .onChange(of: coordinator.scene) { _, newScene in
+            applyFlowStagePolicy()
             if !newScene.mountsARView {
                 pendingMapLoadTask?.cancel()
                 pendingMapLoadTask = nil
             }
         }
         .onChange(of: coordinator.setupStage) { _, newStage in
+            applyFlowStagePolicy()
             schedulePendingMapLoadIfNeeded(for: newStage)
         }
         .onChange(of: arServiceContainer.isARSessionActive) { _, isActive in
             guard isActive else { return }
+            applyFlowStagePolicy()
             schedulePendingMapLoadIfNeeded(for: coordinator.setupStage)
         }
     }
@@ -155,11 +163,33 @@ struct ContentView: View {
 
     private func beginCreateSetupRun() {
         coordinator.startCreateSetupRun()
+        applyFlowStagePolicy()
     }
 
     private func beginLoadedSetupRun(mapID: String) {
         coordinator.startLoadedSetupRun(mapID: mapID)
+        applyFlowStagePolicy()
         schedulePendingMapLoadIfNeeded(for: .relocalizing)
+    }
+
+    private func advanceSetupStage() {
+        coordinator.advanceSetupStage()
+        applyFlowStagePolicy()
+    }
+
+    private func abortSetupRunToHome() {
+        pendingMapLoadTask?.cancel()
+        pendingMapLoadTask = nil
+        arServiceContainer.stop()
+        coordinator.abortSetupRunToHome()
+        applyFlowStagePolicy()
+    }
+
+    private func applyFlowStagePolicy() {
+        arServiceContainer.applyStagePolicy(
+            scene: coordinator.scene,
+            setupStage: coordinator.setupStage
+        )
     }
 
     private func disconnectFromHome() {
@@ -183,6 +213,7 @@ struct ContentView: View {
                 _ = try await arServiceContainer.loadRoomMap(id: mapID)
                 guard !Task.isCancelled else { return }
                 coordinator.clearPendingLoadMapID()
+                applyFlowStagePolicy()
             } catch {
                 guard !Task.isCancelled else { return }
                 mapLoadError = error.localizedDescription
