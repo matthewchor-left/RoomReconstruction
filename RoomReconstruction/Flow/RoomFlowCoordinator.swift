@@ -10,6 +10,15 @@ enum RoomScene: Equatable {
     case home
     case setup
     case live
+
+    var mountsARView: Bool {
+        switch self {
+        case .connect, .home:
+            return false
+        case .setup, .live:
+            return true
+        }
+    }
 }
 
 enum SetupStage: Equatable, CaseIterable {
@@ -31,6 +40,7 @@ final class RoomFlowCoordinator {
     private(set) var scene: RoomScene = .connect
     private(set) var setupStage: SetupStage?
     private(set) var setupRunKind: SetupRunKind?
+    private(set) var pendingLoadMapID: String?
     private(set) var showsLegacyScanningUI = false
     private(set) var invalidatedConfirmationStages: Set<SetupStage> = []
 
@@ -51,6 +61,7 @@ final class RoomFlowCoordinator {
         scene = .connect
         setupStage = nil
         setupRunKind = nil
+        pendingLoadMapID = nil
         invalidatedConfirmationStages = []
     }
 
@@ -61,10 +72,24 @@ final class RoomFlowCoordinator {
         invalidatedConfirmationStages = []
     }
 
-    func startLoadedSetupRun() {
+    func startLoadedSetupRun(mapID: String) {
         scene = .setup
         setupRunKind = .load
         setupStage = .relocalizing
+        pendingLoadMapID = mapID
+        invalidatedConfirmationStages = []
+    }
+
+    func clearPendingLoadMapID() {
+        pendingLoadMapID = nil
+    }
+
+    func abortSetupRunToHome() {
+        guard scene == .setup else { return }
+        scene = .home
+        setupStage = nil
+        setupRunKind = nil
+        pendingLoadMapID = nil
         invalidatedConfirmationStages = []
     }
 

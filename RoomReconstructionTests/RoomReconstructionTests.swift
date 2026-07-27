@@ -398,12 +398,41 @@ final class RoomReconstructionTests: XCTestCase {
         XCTAssertEqual(Double(estimate.displayDiagonalM), Double(estimate.displayHeightM) * sqrt(337) / 9, accuracy: 0.001)
     }
 
+    func testRoomSceneMountsARViewOnlyInSetupAndLive() {
+        XCTAssertFalse(RoomScene.connect.mountsARView)
+        XCTAssertFalse(RoomScene.home.mountsARView)
+        XCTAssertTrue(RoomScene.setup.mountsARView)
+        XCTAssertTrue(RoomScene.live.mountsARView)
+    }
+
     func testRoomFlowCoordinatorStartsOnConnectScene() {
         let coordinator = RoomFlowCoordinator()
 
         XCTAssertFalse(coordinator.showsLegacyScanningUI)
         XCTAssertEqual(coordinator.scene, .connect)
         XCTAssertNil(coordinator.setupStage)
+    }
+
+    func testRoomFlowCoordinatorStartLoadedSetupRunStoresPendingMapID() {
+        let coordinator = RoomFlowCoordinator()
+        coordinator.connectSucceeded()
+
+        coordinator.startLoadedSetupRun(mapID: "lab-map")
+
+        XCTAssertEqual(coordinator.pendingLoadMapID, "lab-map")
+        XCTAssertEqual(coordinator.setupRunKind, .load)
+        XCTAssertEqual(coordinator.setupStage, .relocalizing)
+    }
+
+    func testRoomFlowCoordinatorDisconnectClearsPendingLoadMapID() {
+        let coordinator = RoomFlowCoordinator()
+        coordinator.connectSucceeded()
+        coordinator.startLoadedSetupRun(mapID: "lab-map")
+
+        coordinator.disconnect()
+
+        XCTAssertNil(coordinator.pendingLoadMapID)
+        XCTAssertEqual(coordinator.scene, .connect)
     }
 
     func testRoomFlowCoordinatorConnectSucceededMovesToHome() {
@@ -450,7 +479,7 @@ final class RoomReconstructionTests: XCTestCase {
     func testRoomFlowCoordinatorLoadedPathStartsAtRelocalizing() {
         let coordinator = RoomFlowCoordinator()
         coordinator.connectSucceeded()
-        coordinator.startLoadedSetupRun()
+        coordinator.startLoadedSetupRun(mapID: "test-map")
 
         XCTAssertEqual(coordinator.setupRunKind, .load)
         XCTAssertEqual(coordinator.setupStage, .relocalizing)
@@ -477,6 +506,18 @@ final class RoomReconstructionTests: XCTestCase {
         XCTAssertEqual(coordinator.scene, .live)
         XCTAssertNil(coordinator.setupStage)
         XCTAssertNil(coordinator.setupRunKind)
+    }
+
+    func testRoomFlowCoordinatorAbortSetupRunReturnsToHome() {
+        let coordinator = RoomFlowCoordinator()
+        coordinator.connectSucceeded()
+        coordinator.startCreateSetupRun()
+
+        coordinator.abortSetupRunToHome()
+
+        XCTAssertEqual(coordinator.scene, .home)
+        XCTAssertNil(coordinator.setupStage)
+        XCTAssertNil(coordinator.pendingLoadMapID)
     }
 
     func testRoomFlowCoordinatorGoBackInvalidatesLaterConfirmations() {
@@ -521,7 +562,7 @@ final class RoomReconstructionTests: XCTestCase {
     func testRoomFlowCoordinatorGoBackFromFloorSelectReturnsToRelocalizingForLoad() {
         let coordinator = RoomFlowCoordinator()
         coordinator.connectSucceeded()
-        coordinator.startLoadedSetupRun()
+        coordinator.startLoadedSetupRun(mapID: "test-map")
         coordinator.advanceSetupStage()
 
         coordinator.goBackInSetup()
