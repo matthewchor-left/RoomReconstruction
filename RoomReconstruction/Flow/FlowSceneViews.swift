@@ -131,6 +131,7 @@ struct FlowSetupView: View {
     let canGoBack: Bool
     let onContinue: () -> Void
     let onConfirmFloor: () -> Void
+    let onConfirmScreen: () -> Void
     let onBack: () -> Void
     let onAbortToHome: () -> Void
     let onOpenLegacy: () -> Void
@@ -147,7 +148,9 @@ struct FlowSetupView: View {
                     FlowRelocalizingStageView(arServiceContainer: arServiceContainer)
                 case .floorSelect:
                     FlowFloorSelectStageView(arServiceContainer: arServiceContainer)
-                case .screenSelect, .playingArea:
+                case .screenSelect:
+                    FlowScreenSelectStageView(arServiceContainer: arServiceContainer)
+                case .playingArea:
                     FlowSetupPlaceholderView(stage: stage, onOpenLegacy: onOpenLegacy)
                 }
             }
@@ -188,6 +191,19 @@ struct FlowSetupView: View {
                     .buttonStyle(.borderedProminent)
                     .disabled(!canConfirmFloor)
             }
+        case .screenSelect:
+            HStack(spacing: 12) {
+                Button("Back", action: onBack)
+                    .buttonStyle(.bordered)
+                    .disabled(!canGoBack)
+
+                Button("Home", action: onAbortToHome)
+                    .buttonStyle(.bordered)
+
+                Button("Confirm screen", action: onConfirmScreen)
+                    .buttonStyle(.borderedProminent)
+                    .disabled(!canConfirmScreen)
+            }
         default:
             EmptyView()
         }
@@ -206,6 +222,74 @@ struct FlowSetupView: View {
 
     private var canConfirmFloor: Bool {
         arServiceContainer.planeDetection.hasFloorCandidate
+    }
+
+    private var canConfirmScreen: Bool {
+        arServiceContainer.planeDetection.hasScreenCandidate
+    }
+}
+
+struct FlowScreenSelectStageView: View {
+    @Bindable var arServiceContainer: ARServiceContainer
+
+    private var planeState: PlaneDetectionState {
+        arServiceContainer.planeDetection.state
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text("Screen select")
+                .font(.largeTitle.bold())
+
+            screenGuidanceCard
+
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Screen status")
+                    .font(.subheadline.weight(.semibold))
+
+                checklistRow(
+                    title: "Selected plane",
+                    isComplete: planeState.candidateScreen != nil,
+                    detail: planeState.candidateScreen.map { screenSummary($0) }
+                        ?? "Tap a vertical plane in the view"
+                )
+
+                Text(planeState.statusText)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(16)
+            .background(.ultraThinMaterial)
+            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        }
+    }
+
+    private var screenGuidanceCard: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Choose the display wall")
+                .font(.subheadline.weight(.semibold))
+
+            Text("Tap the vertical plane where the screen sits.")
+            Text("Screen size comes from the plane extent in this version.")
+            Text("Tap Confirm screen when the selection is correct.")
+        }
+        .font(.caption)
+        .foregroundStyle(.secondary)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(16)
+        .background(.ultraThinMaterial)
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+
+    private func screenSummary(_ screen: ScreenPlaneInfo) -> String {
+        String(
+            format: "%@  %.2f × %.2f m",
+            screen.classificationLabel,
+            screen.width,
+            screen.height
+        )
     }
 }
 

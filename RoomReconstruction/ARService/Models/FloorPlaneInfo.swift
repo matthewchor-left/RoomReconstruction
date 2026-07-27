@@ -29,6 +29,8 @@ struct PlaneDetectionState: Equatable {
     var selectedFloor: FloorPlaneInfo?
     var suggestedFloor: FloorPlaneInfo?
     var candidateFloor: FloorPlaneInfo?
+    var selectedScreen: ScreenPlaneInfo?
+    var candidateScreen: ScreenPlaneInfo?
 
     static let scanning = PlaneDetectionState()
 }

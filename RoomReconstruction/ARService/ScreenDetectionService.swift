@@ -20,9 +20,10 @@ final class ScreenDetectionService: NSObject {
     private var displayEntities: [UUID: AnchorEntity] = [:]
     private var displayExtents: [UUID: SIMD2<Float>] = [:]
     private var registerScenePresented = false
+    var aprilTagDetectionEnabled = true
 
     var detectionImages: Set<ARReferenceImage> {
-        guard let referenceImage else { return [] }
+        guard aprilTagDetectionEnabled, let referenceImage else { return [] }
         return [referenceImage]
     }
 
@@ -159,7 +160,7 @@ final class ScreenDetectionService: NSObject {
     // MARK: - Visualization
 
     private func handleImageAnchorsAdded(_ imageAnchors: [ARImageAnchor]) {
-        guard acceptsScreenUpdates, let arView else { return }
+        guard aprilTagDetectionEnabled, acceptsScreenUpdates, let arView else { return }
 
         removeLoadedVisualization()
         for imageAnchor in imageAnchors {
@@ -169,7 +170,7 @@ final class ScreenDetectionService: NSObject {
     }
 
     private func handleImageAnchorsUpdated(_ imageAnchors: [ARImageAnchor]) {
-        guard acceptsScreenUpdates else { return }
+        guard aprilTagDetectionEnabled, acceptsScreenUpdates else { return }
 
         for imageAnchor in imageAnchors {
             updateDisplayEntityIfNeeded(for: imageAnchor)
@@ -178,7 +179,7 @@ final class ScreenDetectionService: NSObject {
     }
 
     private func handleImageAnchorRemovals(_ removedImageAnchors: [ARImageAnchor]) {
-        guard acceptsScreenUpdates, let arView else { return }
+        guard aprilTagDetectionEnabled, acceptsScreenUpdates, let arView else { return }
 
         for imageAnchor in removedImageAnchors {
             let id = imageAnchor.identifier

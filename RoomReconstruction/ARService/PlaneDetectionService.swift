@@ -31,7 +31,9 @@ final class PlaneDetectionService: NSObject {
     private var planeAnchors: [UUID: ARPlaneAnchor] = [:]
     private var planeEntities: [UUID: AnchorEntity] = [:]
     private var floorSelection = FloorSelectionModel()
+    private var screenSelection = ScreenSelectionModel()
     private var lastNotifiedConfirmedFloorID: UUID?
+    var screenSelectionFocusEnabled = false
 
     var hasConfirmedFloor: Bool {
         floorSelection.hasConfirmedFloor
@@ -39,6 +41,18 @@ final class PlaneDetectionService: NSObject {
 
     var hasFloorCandidate: Bool {
         floorSelection.hasFloorCandidate
+    }
+
+    var hasConfirmedScreen: Bool {
+        screenSelection.hasConfirmedScreen
+    }
+
+    var hasScreenCandidate: Bool {
+        screenSelection.hasScreenCandidate
+    }
+
+    func confirmedScreenPlaneInfo() -> ScreenPlaneInfo? {
+        screenPlaneInfo(for: screenSelection.confirmedScreenID)
     }
 
     // MARK: - Lifecycle
@@ -52,6 +66,8 @@ final class PlaneDetectionService: NSObject {
         clearVisualization()
         planeAnchors.removeAll()
         floorSelection = FloorSelectionModel()
+        screenSelection = ScreenSelectionModel()
+        screenSelectionFocusEnabled = false
         lastNotifiedConfirmedFloorID = nil
         state = .scanning
         onSelectedFloorChanged?(nil)
@@ -74,6 +90,8 @@ final class PlaneDetectionService: NSObject {
         clearVisualization()
         planeAnchors.removeAll()
         floorSelection = FloorSelectionModel()
+        screenSelection = ScreenSelectionModel()
+        screenSelectionFocusEnabled = false
         lastNotifiedConfirmedFloorID = nil
         onSelectedFloorChanged?(nil)
         state = PlaneDetectionState(
@@ -82,7 +100,9 @@ final class PlaneDetectionService: NSObject {
             floorHeight: nil,
             selectedFloor: nil,
             suggestedFloor: nil,
-            candidateFloor: nil
+            candidateFloor: nil,
+            selectedScreen: nil,
+            candidateScreen: nil
         )
     }
 
@@ -96,6 +116,51 @@ final class PlaneDetectionService: NSObject {
         floorSelection.clearConfirmation()
         refreshAllPlaneAppearances()
         updateDetectionState(notifyFloorChanged: true)
+    }
+
+    func clearConfirmedScreen() {
+        screenSelection.clearSelection()
+        refreshAllPlaneAppearances()
+        updateDetectionState()
+    }
+
+    func setScreenSelectionFocusEnabled(_ enabled: Bool) {
+        guard screenSelectionFocusEnabled != enabled else { return }
+        screenSelectionFocusEnabled = enabled
+        refreshAllPlaneAppearances()
+        updateDetectionState()
+    }
+
+    @discardableResult
+    func selectScreenCandidate(id: UUID) -> Bool {
+        guard screenSelectionFocusEnabled,
+              let plane = planeAnchors[id],
+              plane.alignment == .vertical else { return false }
+        screenSelection.selectCandidate(id)
+        refreshAllPlaneAppearances()
+        updateDetectionState()
+        return true
+    }
+
+    @discardableResult
+    func selectScreenAtScreenPoint(_ point: CGPoint) -> Bool {
+        guard screenSelectionFocusEnabled, let arView else { return false }
+        let results = arView.raycast(from: point, allowing: .existingPlaneGeometry, alignment: .vertical)
+        guard let hit = results.first,
+              let planeAnchor = hit.anchor as? ARPlaneAnchor,
+              planeAnchor.alignment == .vertical else {
+            return false
+        }
+        return selectScreenCandidate(id: planeAnchor.identifier)
+    }
+
+    @discardableResult
+    func confirmScreen() -> Bool {
+        guard screenSelectionFocusEnabled,
+              screenSelection.confirmScreen() != nil else { return false }
+        refreshAllPlaneAppearances()
+        updateDetectionState()
+        return true
     }
 
     @discardableResult
@@ -166,6 +231,7 @@ final class PlaneDetectionService: NSObject {
         for id in removedIDs {
             planeAnchors.removeValue(forKey: id)
             floorSelection.handleRemovedPlane(id)
+            screenSelection.handleRemovedPlane(id)
 
             if let entity = planeEntities.removeValue(forKey: id) {
                 arView.scene.removeAnchor(entity)
@@ -207,7 +273,9 @@ final class PlaneDetectionService: NSObject {
             [
                 floorSelection.suggestedFloorID,
                 floorSelection.candidateFloorID,
-                floorSelection.confirmedFloorID
+                floorSelection.confirmedFloorID,
+                screenSelection.candidateScreenID,
+                screenSelection.confirmedScreenID
             ].compactMap { $0 }
         )
 
@@ -255,8 +323,16 @@ final class PlaneDetectionService: NSObject {
         let suggested = floorPlaneInfo(for: floorSelection.suggestedFloorID)
         let candidate = floorPlaneInfo(for: floorSelection.candidateFloorID)
         let confirmed = floorPlaneInfo(for: floorSelection.confirmedFloorID)
+        let selectedScreen = screenPlaneInfo(for: screenSelection.confirmedScreenID)
+        let candidateScreen = screenPlaneInfo(for: screenSelection.candidateScreenID)
 
-        if let confirmed {
+        if screenSelectionFocusEnabled {
+            state = screenSelectionState(
+                confirmedFloor: confirmed,
+                selectedScreen: selectedScreen,
+                candidateScreen: candidateScreen
+            )
+        } else if let confirmed {
             state = confirmedFloorState(for: confirmed, suggested: suggested, candidate: candidate)
         } else if let candidate {
             state = candidateFloorState(for: candidate, suggested: suggested)
@@ -269,7 +345,9 @@ final class PlaneDetectionService: NSObject {
                 floorHeight: nil,
                 selectedFloor: nil,
                 suggestedFloor: nil,
-                candidateFloor: nil
+                candidateFloor: nil,
+                selectedScreen: nil,
+                candidateScreen: nil
             )
         }
 
@@ -292,6 +370,59 @@ final class PlaneDetectionService: NSObject {
         _ = floorSelection.confirmFloor()
     }
 
+    private func screenSelectionState(
+        confirmedFloor: FloorPlaneInfo?,
+        selectedScreen: ScreenPlaneInfo?,
+        candidateScreen: ScreenPlaneInfo?
+    ) -> PlaneDetectionState {
+        if let selectedScreen {
+            return PlaneDetectionState(
+                statusText: String(
+                    format: "Confirmed screen: %@  %.2f × %.2f m",
+                    selectedScreen.classificationLabel,
+                    selectedScreen.width,
+                    selectedScreen.height
+                ),
+                floorDetected: confirmedFloor != nil,
+                floorHeight: confirmedFloor?.height,
+                selectedFloor: confirmedFloor,
+                suggestedFloor: nil,
+                candidateFloor: nil,
+                selectedScreen: selectedScreen,
+                candidateScreen: candidateScreen
+            )
+        }
+
+        if let candidateScreen {
+            return PlaneDetectionState(
+                statusText: String(
+                    format: "Selected screen plane (%@)  %.2f × %.2f m — tap Confirm",
+                    candidateScreen.classificationLabel.lowercased(),
+                    candidateScreen.width,
+                    candidateScreen.height
+                ),
+                floorDetected: confirmedFloor != nil,
+                floorHeight: confirmedFloor?.height,
+                selectedFloor: confirmedFloor,
+                suggestedFloor: nil,
+                candidateFloor: nil,
+                selectedScreen: nil,
+                candidateScreen: candidateScreen
+            )
+        }
+
+        return PlaneDetectionState(
+            statusText: "Tap a vertical plane in the view, then Confirm screen",
+            floorDetected: confirmedFloor != nil,
+            floorHeight: confirmedFloor?.height,
+            selectedFloor: confirmedFloor,
+            suggestedFloor: nil,
+            candidateFloor: nil,
+            selectedScreen: nil,
+            candidateScreen: nil
+        )
+    }
+
     private func confirmedFloorState(
         for confirmed: FloorPlaneInfo,
         suggested: FloorPlaneInfo?,
@@ -309,7 +440,9 @@ final class PlaneDetectionService: NSObject {
             floorHeight: confirmed.height,
             selectedFloor: confirmed,
             suggestedFloor: suggested,
-            candidateFloor: candidate
+            candidateFloor: candidate,
+            selectedScreen: nil,
+            candidateScreen: nil
         )
     }
 
@@ -331,7 +464,9 @@ final class PlaneDetectionService: NSObject {
             floorHeight: candidate.height,
             selectedFloor: nil,
             suggestedFloor: suggested,
-            candidateFloor: candidate
+            candidateFloor: candidate,
+            selectedScreen: nil,
+            candidateScreen: nil
         )
     }
 
@@ -347,13 +482,31 @@ final class PlaneDetectionService: NSObject {
             floorHeight: suggested.height,
             selectedFloor: nil,
             suggestedFloor: suggested,
-            candidateFloor: suggested
+            candidateFloor: suggested,
+            selectedScreen: nil,
+            candidateScreen: nil
         )
     }
 
     private func floorPlaneInfo(for id: UUID?) -> FloorPlaneInfo? {
         guard let id, let plane = planeAnchors[id] else { return nil }
         return makeFloorPlaneInfo(from: plane)
+    }
+
+    private func screenPlaneInfo(for id: UUID?) -> ScreenPlaneInfo? {
+        guard let id, let plane = planeAnchors[id], plane.alignment == .vertical else { return nil }
+        return makeScreenPlaneInfo(from: plane)
+    }
+
+    private func makeScreenPlaneInfo(from plane: ARPlaneAnchor) -> ScreenPlaneInfo {
+        let extent = plane.planeExtent
+        return ScreenPlaneInfo(
+            id: plane.identifier,
+            transform: plane.transform,
+            width: extent.width,
+            height: extent.height,
+            classificationLabel: PlaneVisualizationStyle.label(for: plane)
+        )
     }
 
     private func makeFloorPlaneInfo(from plane: ARPlaneAnchor) -> FloorPlaneInfo {
@@ -370,7 +523,14 @@ final class PlaneDetectionService: NSObject {
     }
 
     private func planeColor(for plane: ARPlaneAnchor) -> UIColor {
-        PlaneVisualizationStyle.color(
+        if screenSelectionFocusEnabled, plane.alignment == .vertical {
+            return PlaneVisualizationStyle.color(
+                for: plane,
+                screenHighlightRole: screenSelection.highlightRole(for: plane.identifier)
+            )
+        }
+
+        return PlaneVisualizationStyle.color(
             for: plane,
             highlightRole: floorSelection.highlightRole(for: plane.identifier)
         )
@@ -533,7 +693,9 @@ extension PlaneDetectionService: ARSessionDelegate {
                 floorHeight: nil,
                 selectedFloor: nil,
                 suggestedFloor: nil,
-                candidateFloor: nil
+                candidateFloor: nil,
+                selectedScreen: nil,
+                candidateScreen: nil
             )
         }
     }
@@ -546,7 +708,9 @@ extension PlaneDetectionService: ARSessionDelegate {
                 floorHeight: nil,
                 selectedFloor: nil,
                 suggestedFloor: nil,
-                candidateFloor: nil
+                candidateFloor: nil,
+                selectedScreen: nil,
+                candidateScreen: nil
             )
         }
     }

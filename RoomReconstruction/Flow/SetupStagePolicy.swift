@@ -9,6 +9,8 @@ struct SetupStagePolicyConfiguration: Equatable {
     let allowsPlaneSyncEnqueue: Bool
     let allowsPointSyncEnqueue: Bool
     let liveMapSyncEnabled: Bool
+    let aprilTagDetectionEnabled: Bool
+    let screenSelectionFocusEnabled: Bool
 }
 
 enum ScanReadiness {
@@ -38,20 +40,26 @@ enum SetupStagePolicy {
             return SetupStagePolicyConfiguration(
                 allowsPlaneSyncEnqueue: false,
                 allowsPointSyncEnqueue: false,
-                liveMapSyncEnabled: false
+                liveMapSyncEnabled: false,
+                aprilTagDetectionEnabled: false,
+                screenSelectionFocusEnabled: false
             )
         case .live:
             return SetupStagePolicyConfiguration(
                 allowsPlaneSyncEnqueue: true,
                 allowsPointSyncEnqueue: true,
-                liveMapSyncEnabled: true
+                liveMapSyncEnabled: true,
+                aprilTagDetectionEnabled: false,
+                screenSelectionFocusEnabled: false
             )
         case .setup:
             guard let setupStage else {
                 return SetupStagePolicyConfiguration(
                     allowsPlaneSyncEnqueue: false,
                     allowsPointSyncEnqueue: false,
-                    liveMapSyncEnabled: false
+                    liveMapSyncEnabled: false,
+                    aprilTagDetectionEnabled: false,
+                    screenSelectionFocusEnabled: false
                 )
             }
 
@@ -60,32 +68,59 @@ enum SetupStagePolicy {
                 return SetupStagePolicyConfiguration(
                     allowsPlaneSyncEnqueue: true,
                     allowsPointSyncEnqueue: true,
-                    liveMapSyncEnabled: true
+                    liveMapSyncEnabled: true,
+                    aprilTagDetectionEnabled: false,
+                    screenSelectionFocusEnabled: false
                 )
             case .relocalizing:
                 return SetupStagePolicyConfiguration(
                     allowsPlaneSyncEnqueue: false,
                     allowsPointSyncEnqueue: false,
-                    liveMapSyncEnabled: false
+                    liveMapSyncEnabled: false,
+                    aprilTagDetectionEnabled: false,
+                    screenSelectionFocusEnabled: false
                 )
             case .floorSelect:
                 return SetupStagePolicyConfiguration(
                     allowsPlaneSyncEnqueue: false,
                     allowsPointSyncEnqueue: !hasPendingLoadedMapState,
-                    liveMapSyncEnabled: !hasPendingLoadedMapState
+                    liveMapSyncEnabled: !hasPendingLoadedMapState,
+                    aprilTagDetectionEnabled: false,
+                    screenSelectionFocusEnabled: false
                 )
-            case .screenSelect, .playingArea:
+            case .screenSelect:
                 if hasPendingLoadedMapState {
                     return SetupStagePolicyConfiguration(
                         allowsPlaneSyncEnqueue: true,
                         allowsPointSyncEnqueue: true,
-                        liveMapSyncEnabled: false
+                        liveMapSyncEnabled: false,
+                        aprilTagDetectionEnabled: false,
+                        screenSelectionFocusEnabled: true
                     )
                 }
                 return SetupStagePolicyConfiguration(
                     allowsPlaneSyncEnqueue: true,
                     allowsPointSyncEnqueue: true,
-                    liveMapSyncEnabled: true
+                    liveMapSyncEnabled: true,
+                    aprilTagDetectionEnabled: false,
+                    screenSelectionFocusEnabled: true
+                )
+            case .playingArea:
+                if hasPendingLoadedMapState {
+                    return SetupStagePolicyConfiguration(
+                        allowsPlaneSyncEnqueue: true,
+                        allowsPointSyncEnqueue: true,
+                        liveMapSyncEnabled: false,
+                        aprilTagDetectionEnabled: false,
+                        screenSelectionFocusEnabled: false
+                    )
+                }
+                return SetupStagePolicyConfiguration(
+                    allowsPlaneSyncEnqueue: true,
+                    allowsPointSyncEnqueue: true,
+                    liveMapSyncEnabled: true,
+                    aprilTagDetectionEnabled: false,
+                    screenSelectionFocusEnabled: false
                 )
             }
         }

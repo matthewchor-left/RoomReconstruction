@@ -44,6 +44,28 @@ enum DetectionSnapshotBuilder {
         )
     }
 
+    static func screenSnapshot(from plane: ScreenPlaneInfo) -> ScreenSnapshot {
+        ScreenSnapshot(
+            detected: true,
+            tracked: true,
+            held: nil,
+            transform: matrixArray(plane.transform),
+            width: plane.width,
+            height: plane.height,
+            error: nil
+        )
+    }
+
+    static func screenSnapshot(
+        confirmedPlane: ScreenPlaneInfo?,
+        aprilTagState: ScreenDetectionState
+    ) -> ScreenSnapshot {
+        if let confirmedPlane {
+            return screenSnapshot(from: confirmedPlane)
+        }
+        return screenSnapshot(from: aprilTagState)
+    }
+
     static func playgroundSnapshot(from state: ObjectDetectionState) -> PlaygroundSnapshot {
         guard state.isReferenceObjectLoaded else {
             return PlaygroundSnapshot(

@@ -47,7 +47,7 @@ struct ContentView: View {
             if coordinator.scene.mountsARView {
                 ARViewContainer(
                     arServiceContainer: arServiceContainer,
-                    onTap: floorSelectTapHandler
+                    onTap: setupTapHandler
                 )
                 .ignoresSafeArea()
             }
@@ -72,6 +72,7 @@ struct ContentView: View {
                         canGoBack: coordinator.canGoBackInSetup(),
                         onContinue: advanceSetupStage,
                         onConfirmFloor: confirmFloorAndAdvance,
+                        onConfirmScreen: confirmScreenAndAdvance,
                         onBack: goBackInSetup,
                         onAbortToHome: abortSetupRunToHome,
                         onOpenLegacy: coordinator.showLegacyScanning
@@ -87,6 +88,9 @@ struct ContentView: View {
             }
         } message: {
             Text(mapLoadError ?? "")
+        }
+        .onChange(of: coordinator.showsLegacyScanningUI) { _, _ in
+            applyFlowStagePolicy()
         }
         .onChange(of: coordinator.scene) { _, newScene in
             applyFlowStagePolicy()
@@ -177,11 +181,26 @@ struct ContentView: View {
         schedulePendingMapLoadIfNeeded(for: .relocalizing)
     }
 
-    private var floorSelectTapHandler: ((CGPoint) -> Void)? {
-        guard coordinator.scene == .setup, coordinator.setupStage == .floorSelect else { return nil }
-        return { point in
-            _ = arServiceContainer.planeDetection.selectFloorAtScreenPoint(point)
+    private var setupTapHandler: ((CGPoint) -> Void)? {
+        guard coordinator.scene == .setup, let stage = coordinator.setupStage else { return nil }
+        switch stage {
+        case .floorSelect:
+            return { point in
+                _ = arServiceContainer.planeDetection.selectFloorAtScreenPoint(point)
+            }
+        case .screenSelect:
+            return { point in
+                _ = arServiceContainer.planeDetection.selectScreenAtScreenPoint(point)
+            }
+        default:
+            return nil
         }
+    }
+
+    private func confirmScreenAndAdvance() {
+        guard arServiceContainer.confirmScreenAndSync() else { return }
+        coordinator.advanceSetupStage()
+        applyFlowStagePolicy()
     }
 
     private func advanceSetupStage() {
@@ -222,7 +241,8 @@ struct ContentView: View {
     private func applyFlowStagePolicy() {
         arServiceContainer.applyStagePolicy(
             scene: coordinator.scene,
-            setupStage: coordinator.setupStage
+            setupStage: coordinator.setupStage,
+            legacyAprilTagEnabled: coordinator.showsLegacyScanningUI
         )
     }
 

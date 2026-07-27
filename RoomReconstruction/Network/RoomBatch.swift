@@ -256,7 +256,7 @@ enum RoomBatchBuilder {
         planeOps: [PlaneOp],
         playingArea: PlayingAreaSnapshot,
         objectState: ObjectDetectionState,
-        screenState: ScreenDetectionState,
+        screen: ScreenSnapshot,
         framePoints: [SIMD3<Float>],
         worldMappingStatus: ARFrame.WorldMappingStatus,
         trackingState: ARCamera.TrackingState?,
@@ -277,7 +277,7 @@ enum RoomBatchBuilder {
             playingArea: playingArea,
             objects: ObjectsSnapshot(
                 playground: DetectionSnapshotBuilder.playgroundSnapshot(from: objectState),
-                screen: DetectionSnapshotBuilder.screenSnapshot(from: screenState)
+                screen: screen
             ),
             pointOps: pointOps
         )

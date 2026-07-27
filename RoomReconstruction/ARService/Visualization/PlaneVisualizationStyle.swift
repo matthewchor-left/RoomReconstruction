@@ -76,6 +76,17 @@ enum PlaneVisualizationStyle {
         }
     }
 
+    static func color(for plane: ARPlaneAnchor, screenHighlightRole: ScreenHighlightRole) -> UIColor {
+        switch screenHighlightRole {
+        case .confirmed, .candidate:
+            return UIColor.systemTeal.withAlphaComponent(selectedAlpha)
+        case .none:
+            break
+        }
+
+        return color(for: plane, highlightRole: .none)
+    }
+
     static func color(for plane: ARPlaneAnchor, isSelectedFloor: Bool) -> UIColor {
         color(for: plane, highlightRole: isSelectedFloor ? .confirmed : .none)
     }

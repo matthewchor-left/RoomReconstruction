@@ -704,6 +704,56 @@ final class RoomReconstructionTests: XCTestCase {
         XCTAssertFalse(model.isSelectedFloorForSync(planeID: floorID))
     }
 
+    func testScreenSnapshotFromPlaneUsesTransformAndExtent() {
+        let transform = matrix(origin: SIMD3(1, 1.5, 2))
+        let screen = ScreenPlaneInfo(
+            id: UUID(),
+            transform: transform,
+            width: 2.4,
+            height: 1.35,
+            classificationLabel: "Wall"
+        )
+
+        let snapshot = DetectionSnapshotBuilder.screenSnapshot(from: screen)
+
+        XCTAssertTrue(snapshot.detected)
+        XCTAssertEqual(snapshot.tracked, true)
+        XCTAssertNil(snapshot.held)
+        XCTAssertEqual(snapshot.transform, DetectionSnapshotBuilder.matrixArray(transform))
+        XCTAssertEqual(snapshot.width, 2.4)
+        XCTAssertEqual(snapshot.height, 1.35)
+        XCTAssertNil(snapshot.error)
+    }
+
+    func testScreenSelectionModelConfirmRequiresCandidate() {
+        var model = ScreenSelectionModel()
+        XCTAssertNil(model.confirmScreen())
+        XCTAssertFalse(model.hasConfirmedScreen)
+    }
+
+    func testScreenSelectionModelConfirmSetsConfirmedScreen() {
+        let screenID = UUID()
+        var model = ScreenSelectionModel()
+        model.selectCandidate(screenID)
+
+        XCTAssertEqual(model.confirmScreen(), screenID)
+        XCTAssertTrue(model.hasConfirmedScreen)
+        XCTAssertEqual(model.highlightRole(for: screenID), .confirmed)
+    }
+
+    func testScreenSelectionModelClearConfirmationResetsState() {
+        let screenID = UUID()
+        var model = ScreenSelectionModel()
+        model.selectCandidate(screenID)
+        XCTAssertEqual(model.confirmScreen(), screenID)
+
+        model.clearConfirmation()
+
+        XCTAssertFalse(model.hasConfirmedScreen)
+        XCTAssertTrue(model.hasScreenCandidate)
+        XCTAssertEqual(model.highlightRole(for: screenID), .candidate)
+    }
+
     func testARServiceContainerApplyStagePolicyGatesSyncEnqueue() {
         let container = ARServiceContainer()
 

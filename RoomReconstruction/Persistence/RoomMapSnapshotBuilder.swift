@@ -22,7 +22,14 @@ enum RoomMapSnapshotBuilder {
             worldPoints: DetectionSnapshotBuilder.featurePointSnapshots(from: worldMap.rawFeaturePoints),
             playingArea: container.playingAreaCapture.snapshot,
             playground: DetectionSnapshotBuilder.playgroundSnapshot(from: container.objectDetection.state),
-            screen: DetectionSnapshotBuilder.screenSnapshot(from: container.screenDetection.state)
+            screen: screenSnapshotForPersistence(from: container)
+        )
+    }
+
+    private static func screenSnapshotForPersistence(from container: ARServiceContainer) -> ScreenSnapshot {
+        DetectionSnapshotBuilder.screenSnapshot(
+            confirmedPlane: container.planeDetection.confirmedScreenPlaneInfo(),
+            aprilTagState: container.screenDetection.state
         )
     }
 

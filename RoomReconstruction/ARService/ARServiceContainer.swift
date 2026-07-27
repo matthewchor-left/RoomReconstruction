@@ -52,27 +52,54 @@ final class ARServiceContainer {
         ScanReadiness.isTrackingNormal(featurePointCloud.trackingState)
     }
 
-    func applyStagePolicy(scene: RoomScene, setupStage: SetupStage?) {
-        let configuration = SetupStagePolicy.configuration(
+    func applyStagePolicy(
+        scene: RoomScene,
+        setupStage: SetupStage?,
+        legacyAprilTagEnabled: Bool = false
+    ) {
+        var configuration = SetupStagePolicy.configuration(
             scene: scene,
             setupStage: setupStage,
             hasPendingLoadedMapState: hasPendingLoadedMapState
         )
+        if legacyAprilTagEnabled {
+            configuration = SetupStagePolicyConfiguration(
+                allowsPlaneSyncEnqueue: configuration.allowsPlaneSyncEnqueue,
+                allowsPointSyncEnqueue: configuration.allowsPointSyncEnqueue,
+                liveMapSyncEnabled: configuration.liveMapSyncEnabled,
+                aprilTagDetectionEnabled: true,
+                screenSelectionFocusEnabled: configuration.screenSelectionFocusEnabled
+            )
+        }
         planeDetection.allowsLiveSyncEnqueue = configuration.allowsPlaneSyncEnqueue
         featurePointCloud.allowsLiveSyncEnqueue = configuration.allowsPointSyncEnqueue
         liveMapSyncEnabled = configuration.liveMapSyncEnabled
         planeDetection.floorConfirmMode = floorConfirmMode(scene: scene, setupStage: setupStage)
+        planeDetection.setScreenSelectionFocusEnabled(configuration.screenSelectionFocusEnabled)
+        screenDetection.aprilTagDetectionEnabled = configuration.aprilTagDetectionEnabled
     }
 
     func applyInvalidatedConfirmationStages(_ stages: Set<SetupStage>) {
         if stages.contains(.floorSelect) {
             planeDetection.clearConfirmedFloor()
         }
+        if stages.contains(.screenSelect) {
+            planeDetection.clearConfirmedScreen()
+        }
     }
 
     @discardableResult
     func confirmFloorAndSync() -> Bool {
         guard planeDetection.confirmFloor() else { return false }
+        Task {
+            await roomBatchSync.flush(container: self, force: true)
+        }
+        return true
+    }
+
+    @discardableResult
+    func confirmScreenAndSync() -> Bool {
+        guard planeDetection.confirmScreen() else { return false }
         Task {
             await roomBatchSync.flush(container: self, force: true)
         }
@@ -210,7 +237,7 @@ final class ARServiceContainer {
             planeOps: planeSyncQueue.drain(),
             playingArea: playingAreaCapture.snapshot,
             objectState: objectDetection.state,
-            screenState: screenDetection.state,
+            screen: screenSnapshotForBatch(),
             framePoints: featurePointCloud.framePointPositions(),
             worldMappingStatus: featurePointCloud.worldMappingStatus,
             trackingState: camera?.trackingState,
@@ -354,6 +381,13 @@ final class ARServiceContainer {
     func clearPendingBootstrap(matching batch: RoomBatch) {
         guard pendingBootstrapBatch == batch else { return }
         pendingBootstrapBatch = nil
+    }
+
+    private func screenSnapshotForBatch() -> ScreenSnapshot {
+        DetectionSnapshotBuilder.screenSnapshot(
+            confirmedPlane: planeDetection.confirmedScreenPlaneInfo(),
+            aprilTagState: screenDetection.state
+        )
     }
 
     private func pauseSessionIfNeeded() {
