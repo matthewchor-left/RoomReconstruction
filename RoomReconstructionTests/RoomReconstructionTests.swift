@@ -793,6 +793,39 @@ final class RoomReconstructionTests: XCTestCase {
         XCTAssertNil(service.snapshot.floorPlaneID)
     }
 
+    func testApplyInvalidatedConfirmationStagesResetsPlayingArea() {
+        let container = ARServiceContainer()
+        container.playingAreaCapture.applyLoaded(completedPlayingAreaSnapshot())
+
+        container.applyInvalidatedConfirmationStages([.playingArea])
+
+        XCTAssertEqual(container.playingAreaCapture.state, .idle)
+        XCTAssertTrue(container.playingAreaCapture.vertices.isEmpty)
+    }
+
+    func testConfirmPlayingAreaAndSyncRequiresCompletedState() {
+        let container = ARServiceContainer()
+
+        XCTAssertFalse(container.confirmPlayingAreaAndSync())
+
+        container.playingAreaCapture.applyLoaded(completedPlayingAreaSnapshot())
+
+        XCTAssertTrue(container.confirmPlayingAreaAndSync())
+    }
+
+    private func completedPlayingAreaSnapshot() -> PlayingAreaSnapshot {
+        PlayingAreaSnapshot(
+            state: .completed,
+            floorPlaneID: UUID().uuidString,
+            vertices: [
+                [0, 0, 0],
+                [1, 0, 0],
+                [0, 0, 1],
+            ],
+            center: [1 / 3, 0, 1 / 3]
+        )
+    }
+
     private func plane(id: String, width: Float = 1) -> PlaneSnapshot {
         PlaneSnapshot(
             id: id,

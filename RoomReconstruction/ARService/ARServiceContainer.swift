@@ -86,6 +86,9 @@ final class ARServiceContainer {
         if stages.contains(.screenSelect) {
             planeDetection.clearConfirmedScreen()
         }
+        if stages.contains(.playingArea) {
+            playingAreaCapture.reset()
+        }
     }
 
     @discardableResult
@@ -100,6 +103,15 @@ final class ARServiceContainer {
     @discardableResult
     func confirmScreenAndSync() -> Bool {
         guard planeDetection.confirmScreen() else { return false }
+        Task {
+            await roomBatchSync.flush(container: self, force: true)
+        }
+        return true
+    }
+
+    @discardableResult
+    func confirmPlayingAreaAndSync() -> Bool {
+        guard playingAreaCapture.state == .completed else { return false }
         Task {
             await roomBatchSync.flush(container: self, force: true)
         }

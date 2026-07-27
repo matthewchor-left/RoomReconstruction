@@ -132,6 +132,7 @@ struct FlowSetupView: View {
     let onContinue: () -> Void
     let onConfirmFloor: () -> Void
     let onConfirmScreen: () -> Void
+    let onFinishPlayingArea: () -> Void
     let onBack: () -> Void
     let onAbortToHome: () -> Void
     let onOpenLegacy: () -> Void
@@ -151,7 +152,7 @@ struct FlowSetupView: View {
                 case .screenSelect:
                     FlowScreenSelectStageView(arServiceContainer: arServiceContainer)
                 case .playingArea:
-                    FlowSetupPlaceholderView(stage: stage, onOpenLegacy: onOpenLegacy)
+                    FlowPlayingAreaStageView(arServiceContainer: arServiceContainer)
                 }
             }
             .padding(.horizontal)
@@ -204,6 +205,17 @@ struct FlowSetupView: View {
                     .buttonStyle(.borderedProminent)
                     .disabled(!canConfirmScreen)
             }
+        case .playingArea:
+            HStack(spacing: 12) {
+                Button("Back", action: onBack)
+                    .buttonStyle(.bordered)
+                    .disabled(!canGoBack)
+
+                Button("Home", action: onAbortToHome)
+                    .buttonStyle(.bordered)
+
+                playingAreaActionButtons
+            }
         default:
             EmptyView()
         }
@@ -226,6 +238,115 @@ struct FlowSetupView: View {
 
     private var canConfirmScreen: Bool {
         arServiceContainer.planeDetection.hasScreenCandidate
+    }
+
+    @ViewBuilder
+    private var playingAreaActionButtons: some View {
+        let capture = arServiceContainer.playingAreaCapture
+        let confirmedFloor = arServiceContainer.planeDetection.state.selectedFloor
+
+        switch capture.state {
+        case .idle:
+            Button("Start") {
+                if let confirmedFloor {
+                    capture.start(floor: confirmedFloor)
+                }
+            }
+            .buttonStyle(.borderedProminent)
+            .disabled(confirmedFloor == nil)
+        case .capturing:
+            Button("Stop", action: onFinishPlayingArea)
+                .buttonStyle(.borderedProminent)
+
+            Button("Cancel", role: .destructive) {
+                capture.cancel()
+            }
+            .buttonStyle(.bordered)
+        case .completed:
+            Button("Enter Live", action: onFinishPlayingArea)
+                .buttonStyle(.borderedProminent)
+
+            Button("Reset") {
+                capture.reset()
+            }
+            .buttonStyle(.bordered)
+        }
+    }
+}
+
+struct FlowPlayingAreaStageView: View {
+    @Bindable var arServiceContainer: ARServiceContainer
+
+    private var capture: PlayingAreaCaptureService {
+        arServiceContainer.playingAreaCapture
+    }
+
+    private var planeState: PlaneDetectionState {
+        arServiceContainer.planeDetection.state
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text("Playing area")
+                .font(.largeTitle.bold())
+
+            playingAreaGuidanceCard
+
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Capture status")
+                    .font(.subheadline.weight(.semibold))
+
+                checklistRow(
+                    title: "Confirmed floor",
+                    isComplete: planeState.selectedFloor != nil,
+                    detail: planeState.selectedFloor.map { floorSummary($0) }
+                        ?? "Confirm a floor before tracing the boundary"
+                )
+
+                checklistRow(
+                    title: "Boundary trace",
+                    isComplete: capture.state == .completed,
+                    detail: capture.statusText
+                )
+
+                if capture.state != .idle {
+                    Text("\(capture.vertices.count) boundary points")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(16)
+            .background(.ultraThinMaterial)
+            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        }
+    }
+
+    private var playingAreaGuidanceCard: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Walk the play-zone perimeter")
+                .font(.subheadline.weight(.semibold))
+
+            Text("Tap Start, then walk the boundary with the phone.")
+            Text("Your camera path is projected onto the confirmed floor.")
+            Text("Tap Stop when you return to the start to close the area.")
+        }
+        .font(.caption)
+        .foregroundStyle(.secondary)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(16)
+        .background(.ultraThinMaterial)
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+
+    private func floorSummary(_ floor: FloorPlaneInfo) -> String {
+        String(
+            format: "%@  %.2f × %.2f m  y=%.2f m",
+            floor.classificationLabel,
+            floor.width,
+            floor.depth,
+            floor.height
+        )
     }
 }
 

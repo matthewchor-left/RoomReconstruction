@@ -73,6 +73,7 @@ struct ContentView: View {
                         onContinue: advanceSetupStage,
                         onConfirmFloor: confirmFloorAndAdvance,
                         onConfirmScreen: confirmScreenAndAdvance,
+                        onFinishPlayingArea: finishPlayingAreaAndEnterLive,
                         onBack: goBackInSetup,
                         onAbortToHome: abortSetupRunToHome,
                         onOpenLegacy: coordinator.showLegacyScanning
@@ -200,6 +201,16 @@ struct ContentView: View {
     private func confirmScreenAndAdvance() {
         guard arServiceContainer.confirmScreenAndSync() else { return }
         coordinator.advanceSetupStage()
+        applyFlowStagePolicy()
+    }
+
+    private func finishPlayingAreaAndEnterLive() {
+        if arServiceContainer.playingAreaCapture.state == .capturing {
+            arServiceContainer.playingAreaCapture.stop()
+        }
+        guard arServiceContainer.playingAreaCapture.state == .completed else { return }
+        guard arServiceContainer.confirmPlayingAreaAndSync() else { return }
+        coordinator.enterLive()
         applyFlowStagePolicy()
     }
 
