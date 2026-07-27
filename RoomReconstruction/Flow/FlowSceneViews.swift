@@ -130,6 +130,7 @@ struct FlowSetupView: View {
     @Bindable var arServiceContainer: ARServiceContainer
     let canGoBack: Bool
     let onContinue: () -> Void
+    let onConfirmFloor: () -> Void
     let onBack: () -> Void
     let onAbortToHome: () -> Void
     let onOpenLegacy: () -> Void
@@ -144,7 +145,9 @@ struct FlowSetupView: View {
                     FlowScanningStageView(arServiceContainer: arServiceContainer)
                 case .relocalizing:
                     FlowRelocalizingStageView(arServiceContainer: arServiceContainer)
-                case .floorSelect, .screenSelect, .playingArea:
+                case .floorSelect:
+                    FlowFloorSelectStageView(arServiceContainer: arServiceContainer)
+                case .screenSelect, .playingArea:
                     FlowSetupPlaceholderView(stage: stage, onOpenLegacy: onOpenLegacy)
                 }
             }
@@ -172,6 +175,19 @@ struct FlowSetupView: View {
                     .buttonStyle(.borderedProminent)
                     .disabled(!canContinue)
             }
+        case .floorSelect:
+            HStack(spacing: 12) {
+                Button("Back", action: onBack)
+                    .buttonStyle(.bordered)
+                    .disabled(!canGoBack)
+
+                Button("Home", action: onAbortToHome)
+                    .buttonStyle(.bordered)
+
+                Button("Confirm floor", action: onConfirmFloor)
+                    .buttonStyle(.borderedProminent)
+                    .disabled(!canConfirmFloor)
+            }
         default:
             EmptyView()
         }
@@ -186,6 +202,10 @@ struct FlowSetupView: View {
         default:
             false
         }
+    }
+
+    private var canConfirmFloor: Bool {
+        arServiceContainer.planeDetection.hasFloorCandidate
     }
 }
 
@@ -238,6 +258,75 @@ struct FlowScanningStageView: View {
         .padding(16)
         .background(.ultraThinMaterial)
         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+}
+
+struct FlowFloorSelectStageView: View {
+    @Bindable var arServiceContainer: ARServiceContainer
+
+    private var planeState: PlaneDetectionState {
+        arServiceContainer.planeDetection.state
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text("Floor select")
+                .font(.largeTitle.bold())
+
+            floorGuidanceCard
+
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Floor status")
+                    .font(.subheadline.weight(.semibold))
+
+                checklistRow(
+                    title: "Suggested floor",
+                    isComplete: planeState.suggestedFloor != nil,
+                    detail: planeState.suggestedFloor.map { floorSummary($0) } ?? "Scanning horizontal planes…"
+                )
+                checklistRow(
+                    title: "Selected plane",
+                    isComplete: planeState.candidateFloor != nil,
+                    detail: planeState.candidateFloor.map { floorSummary($0) } ?? "Tap a horizontal plane in the view"
+                )
+
+                Text(planeState.statusText)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(16)
+            .background(.ultraThinMaterial)
+            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        }
+    }
+
+    private var floorGuidanceCard: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Choose the play-area floor")
+                .font(.subheadline.weight(.semibold))
+
+            Text("The highlighted plane is the classifier suggestion.")
+            Text("Tap a different horizontal plane if needed.")
+            Text("Tap Confirm floor when the selection is correct.")
+        }
+        .font(.caption)
+        .foregroundStyle(.secondary)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(16)
+        .background(.ultraThinMaterial)
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+
+    private func floorSummary(_ floor: FloorPlaneInfo) -> String {
+        String(
+            format: "%@  %.2f × %.2f m  y=%.2f m",
+            floor.classificationLabel,
+            floor.width,
+            floor.depth,
+            floor.height
+        )
     }
 }
 

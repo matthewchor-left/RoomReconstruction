@@ -61,6 +61,33 @@ final class ARServiceContainer {
         planeDetection.allowsLiveSyncEnqueue = configuration.allowsPlaneSyncEnqueue
         featurePointCloud.allowsLiveSyncEnqueue = configuration.allowsPointSyncEnqueue
         liveMapSyncEnabled = configuration.liveMapSyncEnabled
+        planeDetection.floorConfirmMode = floorConfirmMode(scene: scene, setupStage: setupStage)
+    }
+
+    func applyInvalidatedConfirmationStages(_ stages: Set<SetupStage>) {
+        if stages.contains(.floorSelect) {
+            planeDetection.clearConfirmedFloor()
+        }
+    }
+
+    @discardableResult
+    func confirmFloorAndSync() -> Bool {
+        guard planeDetection.confirmFloor() else { return false }
+        Task {
+            await roomBatchSync.flush(container: self, force: true)
+        }
+        return true
+    }
+
+    private func floorConfirmMode(scene: RoomScene, setupStage: SetupStage?) -> FloorConfirmMode {
+        switch scene {
+        case .live:
+            return .automatic
+        case .setup:
+            return .explicit
+        case .connect, .home:
+            return .explicit
+        }
     }
 
     var isARSessionActive: Bool {

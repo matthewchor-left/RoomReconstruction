@@ -45,8 +45,11 @@ struct ContentView: View {
     private var flowSceneView: some View {
         ZStack {
             if coordinator.scene.mountsARView {
-                ARViewContainer(arServiceContainer: arServiceContainer)
-                    .ignoresSafeArea()
+                ARViewContainer(
+                    arServiceContainer: arServiceContainer,
+                    onTap: floorSelectTapHandler
+                )
+                .ignoresSafeArea()
             }
 
             switch coordinator.scene {
@@ -68,7 +71,8 @@ struct ContentView: View {
                         arServiceContainer: arServiceContainer,
                         canGoBack: coordinator.canGoBackInSetup(),
                         onContinue: advanceSetupStage,
-                        onBack: coordinator.goBackInSetup,
+                        onConfirmFloor: confirmFloorAndAdvance,
+                        onBack: goBackInSetup,
                         onAbortToHome: abortSetupRunToHome,
                         onOpenLegacy: coordinator.showLegacyScanning
                     )
@@ -94,6 +98,7 @@ struct ContentView: View {
         .onChange(of: coordinator.setupStage) { _, newStage in
             applyFlowStagePolicy()
             schedulePendingMapLoadIfNeeded(for: newStage)
+            handleSetupStageEntry(newStage)
         }
         .onChange(of: arServiceContainer.isARSessionActive) { _, isActive in
             guard isActive else { return }
@@ -172,8 +177,37 @@ struct ContentView: View {
         schedulePendingMapLoadIfNeeded(for: .relocalizing)
     }
 
+    private var floorSelectTapHandler: ((CGPoint) -> Void)? {
+        guard coordinator.scene == .setup, coordinator.setupStage == .floorSelect else { return nil }
+        return { point in
+            _ = arServiceContainer.planeDetection.selectFloorAtScreenPoint(point)
+        }
+    }
+
     private func advanceSetupStage() {
         coordinator.advanceSetupStage()
+        applyFlowStagePolicy()
+    }
+
+    private func goBackInSetup() {
+        coordinator.goBackInSetup()
+        arServiceContainer.applyInvalidatedConfirmationStages(coordinator.invalidatedConfirmationStages)
+        applyFlowStagePolicy()
+    }
+
+    private func confirmFloorAndAdvance() {
+        guard arServiceContainer.confirmFloorAndSync() else { return }
+        coordinator.advanceSetupStage()
+        applyFlowStagePolicy()
+    }
+
+    private func handleSetupStageEntry(_ stage: SetupStage?) {
+        guard stage == .floorSelect,
+              coordinator.setupRunKind == .load,
+              arServiceContainer.hasPendingLoadedMapState else {
+            return
+        }
+        arServiceContainer.resumeLiveMapSync()
         applyFlowStagePolicy()
     }
 

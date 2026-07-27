@@ -644,9 +644,64 @@ final class RoomReconstructionTests: XCTestCase {
             hasPendingLoadedMapState: true
         )
 
-        XCTAssertTrue(configuration.allowsPlaneSyncEnqueue)
-        XCTAssertTrue(configuration.allowsPointSyncEnqueue)
+        XCTAssertFalse(configuration.allowsPlaneSyncEnqueue)
+        XCTAssertFalse(configuration.allowsPointSyncEnqueue)
         XCTAssertFalse(configuration.liveMapSyncEnabled)
+    }
+
+    func testSetupStagePolicyFloorSelectDisablesLivePlaneSync() {
+        let configuration = SetupStagePolicy.configuration(
+            scene: .setup,
+            setupStage: .floorSelect,
+            hasPendingLoadedMapState: false
+        )
+
+        XCTAssertFalse(configuration.allowsPlaneSyncEnqueue)
+        XCTAssertTrue(configuration.allowsPointSyncEnqueue)
+        XCTAssertTrue(configuration.liveMapSyncEnabled)
+    }
+
+    func testFloorSelectionModelSuggestedDoesNotConfirm() {
+        let suggested = UUID()
+        var model = FloorSelectionModel()
+        model.updateSuggested(suggested)
+
+        XCTAssertEqual(model.candidateFloorID, suggested)
+        XCTAssertFalse(model.hasConfirmedFloor)
+        XCTAssertEqual(model.highlightRole(for: suggested), .suggested)
+        XCTAssertFalse(model.isSelectedFloorForSync(planeID: suggested))
+    }
+
+    func testFloorSelectionModelConfirmRequiresCandidate() {
+        var model = FloorSelectionModel()
+        XCTAssertNil(model.confirmFloor())
+        XCTAssertFalse(model.hasConfirmedFloor)
+    }
+
+    func testFloorSelectionModelConfirmSetsConfirmedFloor() {
+        let suggested = UUID()
+        let alternate = UUID()
+        var model = FloorSelectionModel()
+        model.updateSuggested(suggested)
+        model.selectCandidate(alternate)
+
+        XCTAssertEqual(model.confirmFloor(), alternate)
+        XCTAssertTrue(model.hasConfirmedFloor)
+        XCTAssertEqual(model.highlightRole(for: alternate), .confirmed)
+        XCTAssertTrue(model.isSelectedFloorForSync(planeID: alternate))
+        XCTAssertFalse(model.isSelectedFloorForSync(planeID: suggested))
+    }
+
+    func testFloorSelectionModelClearConfirmationResetsSyncFlag() {
+        let floorID = UUID()
+        var model = FloorSelectionModel()
+        model.updateSuggested(floorID)
+        XCTAssertEqual(model.confirmFloor(), floorID)
+
+        model.clearConfirmation()
+
+        XCTAssertFalse(model.hasConfirmedFloor)
+        XCTAssertFalse(model.isSelectedFloorForSync(planeID: floorID))
     }
 
     func testARServiceContainerApplyStagePolicyGatesSyncEnqueue() {

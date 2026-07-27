@@ -90,6 +90,12 @@ struct ScanningView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         }
         .animation(.easeInOut(duration: 0.2), value: isUIVisible)
+        .onAppear {
+            arServiceContainer.planeDetection.floorConfirmMode = .automatic
+        }
+        .onDisappear {
+            arServiceContainer.planeDetection.floorConfirmMode = .explicit
+        }
         .sheet(isPresented: $showSaveMapSheet) {
             SaveRoomMapSheet(
                 defaultName: RoomMapNameFormatter.defaultName(),

@@ -25,7 +25,10 @@ struct PlaneDetectionState: Equatable {
     var statusText: String = "Move phone slowly to scan floors and walls…"
     var floorDetected: Bool = false
     var floorHeight: Float?
+    /// Operator-confirmed floor used for geometry, sync, and playing area.
     var selectedFloor: FloorPlaneInfo?
+    var suggestedFloor: FloorPlaneInfo?
+    var candidateFloor: FloorPlaneInfo?
 
     static let scanning = PlaneDetectionState()
 }

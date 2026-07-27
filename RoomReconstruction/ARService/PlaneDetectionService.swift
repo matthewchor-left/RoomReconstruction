@@ -10,10 +10,18 @@ import Observation
 import RealityKit
 import UIKit
 
+enum FloorConfirmMode: Equatable {
+    /// Operator must call `confirmFloor()`; classifier suggestion is highlight-only.
+    case explicit
+    /// Legacy path: classifier floor classification auto-confirms for downstream use.
+    case automatic
+}
+
 @Observable
 final class PlaneDetectionService: NSObject {
 
     private(set) var state = PlaneDetectionState.scanning
+    var floorConfirmMode: FloorConfirmMode = .explicit
 
     private weak var arView: ARView?
     private weak var planeSyncQueue: PlaneSyncQueue?
@@ -22,7 +30,16 @@ final class PlaneDetectionService: NSObject {
 
     private var planeAnchors: [UUID: ARPlaneAnchor] = [:]
     private var planeEntities: [UUID: AnchorEntity] = [:]
-    private var selectedFloorID: UUID?
+    private var floorSelection = FloorSelectionModel()
+    private var lastNotifiedConfirmedFloorID: UUID?
+
+    var hasConfirmedFloor: Bool {
+        floorSelection.hasConfirmedFloor
+    }
+
+    var hasFloorCandidate: Bool {
+        floorSelection.hasFloorCandidate
+    }
 
     // MARK: - Lifecycle
 
@@ -34,7 +51,8 @@ final class PlaneDetectionService: NSObject {
     func unbind() {
         clearVisualization()
         planeAnchors.removeAll()
-        selectedFloorID = nil
+        floorSelection = FloorSelectionModel()
+        lastNotifiedConfirmedFloorID = nil
         state = .scanning
         onSelectedFloorChanged?(nil)
         planeSyncQueue = nil
@@ -47,7 +65,7 @@ final class PlaneDetectionService: NSObject {
             .map { plane in
                 PlaneSnapshot.make(
                     from: plane,
-                    isSelectedFloor: plane.identifier == selectedFloorID
+                    isSelectedFloor: floorSelection.isSelectedFloorForSync(planeID: plane.identifier)
                 )
             }
     }
@@ -55,20 +73,61 @@ final class PlaneDetectionService: NSObject {
     func prepareForMapRestore() {
         clearVisualization()
         planeAnchors.removeAll()
-        selectedFloorID = nil
+        floorSelection = FloorSelectionModel()
+        lastNotifiedConfirmedFloorID = nil
         onSelectedFloorChanged?(nil)
         state = PlaneDetectionState(
             statusText: "Map loaded — relocalize, then resume scanning to restore detections",
             floorDetected: false,
             floorHeight: nil,
-            selectedFloor: nil
+            selectedFloor: nil,
+            suggestedFloor: nil,
+            candidateFloor: nil
         )
     }
 
     func resumeLiveSync(replacing remotePlaneIDs: [String]) {
         allowsLiveSyncEnqueue = true
         planeSyncQueue?.enqueueRemove(remotePlaneIDs, force: true)
-        enqueueUpserts(for: Set(planeAnchors.keys), selectedFloorID: selectedFloorID)
+        enqueueUpserts(for: Set(planeAnchors.keys))
+    }
+
+    func clearConfirmedFloor() {
+        floorSelection.clearConfirmation()
+        refreshAllPlaneAppearances()
+        updateDetectionState(notifyFloorChanged: true)
+    }
+
+    @discardableResult
+    func selectFloorCandidate(id: UUID) -> Bool {
+        guard let plane = planeAnchors[id], plane.alignment == .horizontal else { return false }
+        floorSelection.selectCandidate(id)
+        refreshAllPlaneAppearances()
+        updateDetectionState()
+        return true
+    }
+
+    @discardableResult
+    func selectFloorAtScreenPoint(_ point: CGPoint) -> Bool {
+        guard let arView else { return false }
+        let results = arView.raycast(from: point, allowing: .existingPlaneGeometry, alignment: .horizontal)
+        guard let hit = results.first,
+              let planeAnchor = hit.anchor as? ARPlaneAnchor,
+              planeAnchor.alignment == .horizontal else {
+            return false
+        }
+        return selectFloorCandidate(id: planeAnchor.identifier)
+    }
+
+    @discardableResult
+    func confirmFloor() -> Bool {
+        guard floorSelection.confirmFloor() != nil else { return false }
+        refreshAllPlaneAppearances()
+        updateDetectionState(notifyFloorChanged: true)
+        if let confirmedID = floorSelection.confirmedFloorID {
+            enqueueConfirmedFloorSync(for: confirmedID)
+        }
+        return true
     }
 
     // MARK: - Incremental visualization
@@ -76,94 +135,56 @@ final class PlaneDetectionService: NSObject {
     private func handlePlaneAnchorUpdates(_ planes: [ARPlaneAnchor]) {
         guard let arView, !planes.isEmpty else { return }
 
-        let previousSelectedFloorID = selectedFloorID
-
         for planeAnchor in planes {
             planeAnchors[planeAnchor.identifier] = planeAnchor
         }
 
-        let newSelectedFloorID = selectFloorAnchorID(
-            from: planeAnchors.values.filter { $0.alignment == .horizontal }
-        )
-        selectedFloorID = newSelectedFloorID
+        updateSuggestedFloorID()
 
         for planeAnchor in planes {
-            let isSelectedFloor = planeAnchor.identifier == newSelectedFloorID
-            let color = PlaneVisualizationStyle.color(for: planeAnchor, isSelectedFloor: isSelectedFloor)
+            let color = planeColor(for: planeAnchor)
             addPlaneEntityIfNeeded(for: planeAnchor, color: color, in: arView)
             updatePlaneEntity(for: planeAnchor, color: color)
         }
 
-        if newSelectedFloorID != previousSelectedFloorID {
-            refreshSelectionAppearance(
-                previousSelectedFloorID: previousSelectedFloorID,
-                newSelectedFloorID: newSelectedFloorID,
-                excluding: Set(planes.map(\.identifier)),
-                in: arView
-            )
-        }
+        refreshChangedPlaneAppearances(
+            changedIDs: Set(planes.map(\.identifier)),
+            in: arView
+        )
 
-        var changedIDs = Set(planes.map(\.identifier))
-        if let previousSelectedFloorID {
-            changedIDs.insert(previousSelectedFloorID)
-        }
-        if let newSelectedFloorID {
-            changedIDs.insert(newSelectedFloorID)
-        }
-        enqueueUpserts(for: changedIDs, selectedFloorID: newSelectedFloorID)
-
+        enqueueUpserts(for: Set(planes.map(\.identifier)))
         updateDetectionState()
     }
 
     private func handlePlaneAnchorRemovals(_ removedIDs: [UUID]) {
         guard let arView else { return }
 
-        let previousSelectedFloorID = selectedFloorID
         if allowsLiveSyncEnqueue {
             planeSyncQueue?.enqueueRemove(removedIDs.map(\.uuidString))
         }
 
         for id in removedIDs {
             planeAnchors.removeValue(forKey: id)
+            floorSelection.handleRemovedPlane(id)
 
             if let entity = planeEntities.removeValue(forKey: id) {
                 arView.scene.removeAnchor(entity)
             }
-
-            if selectedFloorID == id {
-                selectedFloorID = nil
-            }
         }
 
-        let newSelectedFloorID = selectFloorAnchorID(
-            from: planeAnchors.values.filter { $0.alignment == .horizontal }
-        )
-        selectedFloorID = newSelectedFloorID
-
-        refreshSelectionAppearance(
-            previousSelectedFloorID: previousSelectedFloorID,
-            newSelectedFloorID: newSelectedFloorID,
-            excluding: Set(removedIDs),
-            in: arView
-        )
-
-        if let newSelectedFloorID {
-            enqueueUpserts(for: Set([newSelectedFloorID]), selectedFloorID: newSelectedFloorID)
-        }
-
-        updateDetectionState()
+        updateSuggestedFloorID()
+        refreshAllPlaneAppearances()
+        enqueueUpserts(for: Set(planeAnchors.keys))
+        updateDetectionState(notifyFloorChanged: true)
     }
 
     private func refreshAllPlanes() {
         guard let arView else { return }
 
-        selectedFloorID = selectFloorAnchorID(
-            from: planeAnchors.values.filter { $0.alignment == .horizontal }
-        )
+        updateSuggestedFloorID()
 
         for planeAnchor in planeAnchors.values {
-            let isSelectedFloor = planeAnchor.identifier == selectedFloorID
-            let color = PlaneVisualizationStyle.color(for: planeAnchor, isSelectedFloor: isSelectedFloor)
+            let color = planeColor(for: planeAnchor)
             addPlaneEntityIfNeeded(for: planeAnchor, color: color, in: arView)
             updatePlaneEntity(for: planeAnchor, color: color)
         }
@@ -172,19 +193,27 @@ final class PlaneDetectionService: NSObject {
         updateDetectionState()
     }
 
-    private func refreshSelectionAppearance(
-        previousSelectedFloorID: UUID?,
-        newSelectedFloorID: UUID?,
-        excluding excludedIDs: Set<UUID>,
-        in arView: ARView
-    ) {
-        let idsToRestyle = Set([previousSelectedFloorID, newSelectedFloorID].compactMap { $0 })
-            .subtracting(excludedIDs)
+    private func refreshAllPlaneAppearances() {
+        guard let arView else { return }
 
-        for id in idsToRestyle {
-            guard let planeAnchor = planeAnchors[id] else { continue }
-            let isSelectedFloor = id == newSelectedFloorID
-            let color = PlaneVisualizationStyle.color(for: planeAnchor, isSelectedFloor: isSelectedFloor)
+        for planeAnchor in planeAnchors.values {
+            let color = planeColor(for: planeAnchor)
+            updatePlaneMaterial(for: planeAnchor.identifier, color: color)
+        }
+    }
+
+    private func refreshChangedPlaneAppearances(changedIDs: Set<UUID>, in arView: ARView) {
+        let highlightIDs = Set(
+            [
+                floorSelection.suggestedFloorID,
+                floorSelection.candidateFloorID,
+                floorSelection.confirmedFloorID
+            ].compactMap { $0 }
+        )
+
+        for id in highlightIDs.union(changedIDs) {
+            guard planeAnchors[id] != nil else { continue }
+            let color = planeColor(for: planeAnchors[id]!)
             updatePlaneMaterial(for: id, color: color)
         }
     }
@@ -198,79 +227,160 @@ final class PlaneDetectionService: NSObject {
         }
     }
 
-    private func enqueueUpserts(for ids: Set<UUID>, selectedFloorID: UUID?) {
+    private func enqueueUpserts(for ids: Set<UUID>) {
         guard allowsLiveSyncEnqueue, let planeSyncQueue else { return }
         for id in ids {
             guard let plane = planeAnchors[id] else { continue }
             planeSyncQueue.enqueueUpsert(
-                PlaneSnapshot.make(from: plane, isSelectedFloor: id == selectedFloorID)
+                PlaneSnapshot.make(
+                    from: plane,
+                    isSelectedFloor: floorSelection.isSelectedFloorForSync(planeID: id)
+                )
             )
         }
     }
 
+    private func enqueueConfirmedFloorSync(for id: UUID) {
+        guard let plane = planeAnchors[id], let planeSyncQueue else { return }
+        planeSyncQueue.enqueueUpsert(
+            PlaneSnapshot.make(from: plane, isSelectedFloor: true)
+        )
+    }
+
     // MARK: - State
 
-    private func updateDetectionState() {
-        if let floorID = selectedFloorID, let floor = planeAnchors[floorID] {
-            if PlaneVisualizationStyle.isConfirmedFloor(floor) {
-                updateConfirmedFloorState(with: floor)
-            } else {
-                updatePrimaryPlaneCandidateState(with: floor)
-            }
+    private func updateDetectionState(notifyFloorChanged: Bool = false) {
+        maybeAutoConfirmInAutomaticMode()
+
+        let suggested = floorPlaneInfo(for: floorSelection.suggestedFloorID)
+        let candidate = floorPlaneInfo(for: floorSelection.candidateFloorID)
+        let confirmed = floorPlaneInfo(for: floorSelection.confirmedFloorID)
+
+        if let confirmed {
+            state = confirmedFloorState(for: confirmed, suggested: suggested, candidate: candidate)
+        } else if let candidate {
+            state = candidateFloorState(for: candidate, suggested: suggested)
+        } else if let suggested {
+            state = suggestedFloorState(for: suggested)
         } else {
             state = PlaneDetectionState(
                 statusText: scanningStatusText(),
                 floorDetected: false,
                 floorHeight: nil,
-                selectedFloor: nil
+                selectedFloor: nil,
+                suggestedFloor: nil,
+                candidateFloor: nil
             )
         }
 
-        onSelectedFloorChanged?(state.selectedFloor)
+        let confirmedID = floorSelection.confirmedFloorID
+        if notifyFloorChanged || confirmedID != lastNotifiedConfirmedFloorID {
+            lastNotifiedConfirmedFloorID = confirmedID
+            onSelectedFloorChanged?(state.selectedFloor)
+        }
     }
 
-    private func updateConfirmedFloorState(with floor: ARPlaneAnchor) {
-        let extent = floor.planeExtent
-        let position = floor.transform.columns.3
-        let label = PlaneVisualizationStyle.label(for: floor)
+    private func maybeAutoConfirmInAutomaticMode() {
+        guard floorConfirmMode == .automatic,
+              !floorSelection.hasConfirmedFloor,
+              let candidateID = floorSelection.candidateFloorID,
+              let plane = planeAnchors[candidateID],
+              PlaneVisualizationStyle.isClassifiedAsFloor(plane) else {
+            return
+        }
 
-        state = PlaneDetectionState(
+        _ = floorSelection.confirmFloor()
+    }
+
+    private func confirmedFloorState(
+        for confirmed: FloorPlaneInfo,
+        suggested: FloorPlaneInfo?,
+        candidate: FloorPlaneInfo?
+    ) -> PlaneDetectionState {
+        PlaneDetectionState(
             statusText: String(
-                format: "%@  %.2f × %.2f m  y=%.2f m",
-                label,
-                extent.width,
-                extent.height,
-                position.y
+                format: "Confirmed floor: %@  %.2f × %.2f m  y=%.2f m",
+                confirmed.classificationLabel,
+                confirmed.width,
+                confirmed.depth,
+                confirmed.height
             ),
             floorDetected: true,
-            floorHeight: position.y,
-            selectedFloor: FloorPlaneInfo(
-                id: floor.identifier,
-                transform: floor.transform,
-                width: extent.width,
-                depth: extent.height,
-                height: position.y,
-                classificationLabel: label
-            )
+            floorHeight: confirmed.height,
+            selectedFloor: confirmed,
+            suggestedFloor: suggested,
+            candidateFloor: candidate
         )
     }
 
-    private func updatePrimaryPlaneCandidateState(with plane: ARPlaneAnchor) {
-        let extent = plane.planeExtent
-        let position = plane.transform.columns.3
-        let label = PlaneVisualizationStyle.label(for: plane)
-
-        state = PlaneDetectionState(
+    private func candidateFloorState(
+        for candidate: FloorPlaneInfo,
+        suggested: FloorPlaneInfo?
+    ) -> PlaneDetectionState {
+        let isSuggested = candidate.id == suggested?.id
+        let prefix = isSuggested ? "Suggested floor" : "Selected plane"
+        return PlaneDetectionState(
             statusText: String(
-                format: "Primary plane (%@), not confirmed as floor  %.2f × %.2f m",
-                label.lowercased(),
-                extent.width,
-                extent.height
+                format: "%@ (%@)  %.2f × %.2f m — tap Confirm",
+                prefix,
+                candidate.classificationLabel.lowercased(),
+                candidate.width,
+                candidate.depth
             ),
             floorDetected: false,
-            floorHeight: position.y,
-            selectedFloor: nil
+            floorHeight: candidate.height,
+            selectedFloor: nil,
+            suggestedFloor: suggested,
+            candidateFloor: candidate
         )
+    }
+
+    private func suggestedFloorState(for suggested: FloorPlaneInfo) -> PlaneDetectionState {
+        PlaneDetectionState(
+            statusText: String(
+                format: "Suggested floor (%@)  %.2f × %.2f m — tap to select, then Confirm",
+                suggested.classificationLabel.lowercased(),
+                suggested.width,
+                suggested.depth
+            ),
+            floorDetected: false,
+            floorHeight: suggested.height,
+            selectedFloor: nil,
+            suggestedFloor: suggested,
+            candidateFloor: suggested
+        )
+    }
+
+    private func floorPlaneInfo(for id: UUID?) -> FloorPlaneInfo? {
+        guard let id, let plane = planeAnchors[id] else { return nil }
+        return makeFloorPlaneInfo(from: plane)
+    }
+
+    private func makeFloorPlaneInfo(from plane: ARPlaneAnchor) -> FloorPlaneInfo {
+        let extent = plane.planeExtent
+        let position = plane.transform.columns.3
+        return FloorPlaneInfo(
+            id: plane.identifier,
+            transform: plane.transform,
+            width: extent.width,
+            depth: extent.height,
+            height: position.y,
+            classificationLabel: PlaneVisualizationStyle.label(for: plane)
+        )
+    }
+
+    private func planeColor(for plane: ARPlaneAnchor) -> UIColor {
+        PlaneVisualizationStyle.color(
+            for: plane,
+            highlightRole: floorSelection.highlightRole(for: plane.identifier)
+        )
+    }
+
+    private func updateSuggestedFloorID() {
+        let suggestedID = Self.suggestFloorAnchorID(
+            from: planeAnchors.values.filter { $0.alignment == .horizontal }
+        )
+        floorSelection.updateSuggested(suggestedID)
     }
 
     // MARK: - Scene entities
@@ -346,7 +456,7 @@ final class PlaneDetectionService: NSObject {
 
     // MARK: - Floor selection
 
-    private func selectFloorAnchorID(from planes: [ARPlaneAnchor]) -> UUID? {
+    static func suggestFloorAnchorID(from planes: [ARPlaneAnchor]) -> UUID? {
         guard !planes.isEmpty else { return nil }
 
         if ARPlaneAnchor.isClassificationSupported {
@@ -359,7 +469,7 @@ final class PlaneDetectionService: NSObject {
         return planes.min(by: { $0.transform.columns.3.y < $1.transform.columns.3.y })?.identifier
     }
 
-    private func area(of plane: ARPlaneAnchor) -> Float {
+    private static func area(of plane: ARPlaneAnchor) -> Float {
         plane.planeExtent.width * plane.planeExtent.height
     }
 
@@ -421,7 +531,9 @@ extension PlaneDetectionService: ARSessionDelegate {
                 statusText: "AR session failed: \(error.localizedDescription)",
                 floorDetected: false,
                 floorHeight: nil,
-                selectedFloor: nil
+                selectedFloor: nil,
+                suggestedFloor: nil,
+                candidateFloor: nil
             )
         }
     }
@@ -432,7 +544,9 @@ extension PlaneDetectionService: ARSessionDelegate {
                 statusText: "AR session interrupted",
                 floorDetected: false,
                 floorHeight: nil,
-                selectedFloor: nil
+                selectedFloor: nil,
+                suggestedFloor: nil,
+                candidateFloor: nil
             )
         }
     }

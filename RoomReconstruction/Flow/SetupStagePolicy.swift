@@ -68,7 +68,13 @@ enum SetupStagePolicy {
                     allowsPointSyncEnqueue: false,
                     liveMapSyncEnabled: false
                 )
-            case .floorSelect, .screenSelect, .playingArea:
+            case .floorSelect:
+                return SetupStagePolicyConfiguration(
+                    allowsPlaneSyncEnqueue: false,
+                    allowsPointSyncEnqueue: !hasPendingLoadedMapState,
+                    liveMapSyncEnabled: !hasPendingLoadedMapState
+                )
+            case .screenSelect, .playingArea:
                 if hasPendingLoadedMapState {
                     return SetupStagePolicyConfiguration(
                         allowsPlaneSyncEnqueue: true,

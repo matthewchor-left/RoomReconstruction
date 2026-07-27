@@ -30,9 +30,17 @@ enum PlaneVisualizationStyle {
         }
     }
 
-    static func color(for plane: ARPlaneAnchor, isSelectedFloor: Bool) -> UIColor {
-        if isSelectedFloor {
+    static func color(for plane: ARPlaneAnchor, highlightRole: FloorHighlightRole) -> UIColor {
+        switch highlightRole {
+        case .confirmed, .candidate:
             return UIColor.systemGreen.withAlphaComponent(selectedAlpha)
+        case .suggested:
+            if ARPlaneAnchor.isClassificationSupported, plane.classification == .floor {
+                return UIColor.systemGreen.withAlphaComponent(classifiedAlpha)
+            }
+            return UIColor.systemYellow.withAlphaComponent(classifiedAlpha)
+        case .none:
+            break
         }
 
         if ARPlaneAnchor.isClassificationSupported {
@@ -68,9 +76,17 @@ enum PlaneVisualizationStyle {
         }
     }
 
-    static func isConfirmedFloor(_ plane: ARPlaneAnchor) -> Bool {
+    static func color(for plane: ARPlaneAnchor, isSelectedFloor: Bool) -> UIColor {
+        color(for: plane, highlightRole: isSelectedFloor ? .confirmed : .none)
+    }
+
+    static func isClassifiedAsFloor(_ plane: ARPlaneAnchor) -> Bool {
         guard ARPlaneAnchor.isClassificationSupported else { return true }
         return plane.classification == .floor
+    }
+
+    static func isConfirmedFloor(_ plane: ARPlaneAnchor) -> Bool {
+        isClassifiedAsFloor(plane)
     }
 
     private static func alignmentLabel(for alignment: ARPlaneAnchor.Alignment) -> String {
