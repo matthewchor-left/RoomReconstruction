@@ -408,7 +408,6 @@ final class RoomReconstructionTests: XCTestCase {
     func testRoomFlowCoordinatorStartsOnConnectScene() {
         let coordinator = RoomFlowCoordinator()
 
-        XCTAssertFalse(coordinator.showsLegacyScanningUI)
         XCTAssertEqual(coordinator.scene, .connect)
         XCTAssertNil(coordinator.setupStage)
     }
@@ -441,7 +440,6 @@ final class RoomReconstructionTests: XCTestCase {
         coordinator.connectSucceeded()
 
         XCTAssertEqual(coordinator.scene, .home)
-        XCTAssertFalse(coordinator.showsLegacyScanningUI)
     }
 
     func testRoomFlowCoordinatorDisconnectResetsToConnect() {
@@ -613,6 +611,37 @@ final class RoomReconstructionTests: XCTestCase {
         XCTAssertFalse(ScanReadiness.isTrackingNormal(nil))
     }
 
+    func testSetupStagePolicyLiveEnablesFullSync() {
+        let configuration = SetupStagePolicy.configuration(
+            scene: .live,
+            setupStage: nil,
+            hasPendingLoadedMapState: false
+        )
+
+        XCTAssertTrue(configuration.allowsPlaneSyncEnqueue)
+        XCTAssertTrue(configuration.allowsPointSyncEnqueue)
+        XCTAssertTrue(configuration.liveMapSyncEnabled)
+        XCTAssertFalse(configuration.aprilTagDetectionEnabled)
+    }
+
+    func testRoomFlowCoordinatorDisconnectFromLiveReturnsToConnect() {
+        let coordinator = RoomFlowCoordinator()
+        coordinator.connectSucceeded()
+        coordinator.startCreateSetupRun()
+        coordinator.advanceSetupStage()
+        coordinator.advanceSetupStage()
+        coordinator.advanceSetupStage()
+        coordinator.enterLive()
+
+        XCTAssertEqual(coordinator.scene, .live)
+
+        coordinator.disconnect()
+
+        XCTAssertEqual(coordinator.scene, .connect)
+        XCTAssertNil(coordinator.setupStage)
+        XCTAssertNil(coordinator.setupRunKind)
+    }
+
     func testSetupStagePolicyScanningEnablesPlaneAndPointSync() {
         let configuration = SetupStagePolicy.configuration(
             scene: .setup,
@@ -764,6 +793,16 @@ final class RoomReconstructionTests: XCTestCase {
         XCTAssertFalse(container.liveMapSyncEnabled)
 
         container.applyStagePolicy(scene: .setup, setupStage: .scanning)
+
+        XCTAssertTrue(container.planeDetection.allowsLiveSyncEnqueue)
+        XCTAssertTrue(container.featurePointCloud.allowsLiveSyncEnqueue)
+        XCTAssertTrue(container.liveMapSyncEnabled)
+    }
+
+    func testARServiceContainerApplyStagePolicyLiveEnablesFullSync() {
+        let container = ARServiceContainer()
+
+        container.applyStagePolicy(scene: .live, setupStage: nil)
 
         XCTAssertTrue(container.planeDetection.allowsLiveSyncEnqueue)
         XCTAssertTrue(container.featurePointCloud.allowsLiveSyncEnqueue)

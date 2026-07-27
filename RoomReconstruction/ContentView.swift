@@ -10,35 +10,27 @@ struct ContentView: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var coordinator = RoomFlowCoordinator()
     @State private var arServiceContainer = ARServiceContainer()
-    @State private var showPairing = false
     @State private var handoffTask: Task<Void, Never>?
     @State private var pendingMapLoadTask: Task<Void, Never>?
     @State private var mapLoadError: String?
 
     var body: some View {
-        Group {
-            if coordinator.showsLegacyScanningUI {
-                legacyScanningView
-            } else {
-                flowSceneView
-            }
-        }
-        .onChange(of: scenePhase) { _, newPhase in
-            guard !showPairing else { return }
-            switch newPhase {
-            case .active:
-                handoffTask?.cancel()
-                handoffTask = Task { @MainActor in
-                    await arServiceContainer.endBackgroundPause()
+        flowSceneView
+            .onChange(of: scenePhase) { _, newPhase in
+                switch newPhase {
+                case .active:
+                    handoffTask?.cancel()
+                    handoffTask = Task { @MainActor in
+                        await arServiceContainer.endBackgroundPause()
+                    }
+                case .background:
+                    arServiceContainer.beginBackgroundPause()
+                case .inactive:
+                    break
+                @unknown default:
+                    break
                 }
-            case .background:
-                arServiceContainer.beginBackgroundPause()
-            case .inactive:
-                break
-            @unknown default:
-                break
             }
-        }
     }
 
     @ViewBuilder
@@ -61,8 +53,7 @@ struct ContentView: View {
                     listSavedMaps: arServiceContainer.listSavedMaps,
                     onCreateNewMap: beginCreateSetupRun,
                     onLoadMap: beginLoadedSetupRun,
-                    onDisconnect: disconnectFromHome,
-                    onOpenLegacy: coordinator.showLegacyScanning
+                    onDisconnect: disconnectToConnect
                 )
             case .setup:
                 if let stage = coordinator.setupStage {
@@ -75,12 +66,14 @@ struct ContentView: View {
                         onConfirmScreen: confirmScreenAndAdvance,
                         onFinishPlayingArea: finishPlayingAreaAndEnterLive,
                         onBack: goBackInSetup,
-                        onAbortToHome: abortSetupRunToHome,
-                        onOpenLegacy: coordinator.showLegacyScanning
+                        onAbortToHome: abortSetupRunToHome
                     )
                 }
             case .live:
-                FlowLivePlaceholderView(onOpenLegacy: coordinator.showLegacyScanning)
+                FlowLiveView(
+                    arServiceContainer: arServiceContainer,
+                    onDisconnect: disconnectToConnect
+                )
             }
         }
         .alert("Could not load map", isPresented: mapLoadErrorPresented) {
@@ -89,9 +82,6 @@ struct ContentView: View {
             }
         } message: {
             Text(mapLoadError ?? "")
-        }
-        .onChange(of: coordinator.showsLegacyScanningUI) { _, _ in
-            applyFlowStagePolicy()
         }
         .onChange(of: coordinator.scene) { _, newScene in
             applyFlowStagePolicy()
@@ -121,43 +111,6 @@ struct ContentView: View {
                 }
             }
         )
-    }
-
-    private var legacyScanningView: some View {
-        ScanningView(
-            arServiceContainer: arServiceContainer,
-            onConnect: beginQRPairing,
-            onDisconnect: disconnectFromServer
-        )
-        .fullScreenCover(isPresented: $showPairing) {
-            ServerPairingView(
-                onConnected: { roomURL in
-                    arServiceContainer.roomBatchSync.remoteURLString = roomURL
-                    arServiceContainer.roomBatchSync.autoFlushEnabled = true
-                    showPairing = false
-                },
-                onDismiss: { showPairing = false },
-                onPairingEnded: finishQRPairing
-            )
-        }
-    }
-
-    private func beginQRPairing() {
-        handoffTask?.cancel()
-        handoffTask = Task { @MainActor in
-            arServiceContainer.beginQRPairingPause()
-            try? await Task.sleep(for: .milliseconds(300))
-            guard !Task.isCancelled else { return }
-            showPairing = true
-        }
-    }
-
-    /// Called only after the pairing UI (and QR capture session, if any) has torn down.
-    private func finishQRPairing() {
-        handoffTask?.cancel()
-        handoffTask = Task { @MainActor in
-            await arServiceContainer.endQRPairingPause()
-        }
     }
 
     private func disconnectFromServer() {
@@ -252,12 +205,11 @@ struct ContentView: View {
     private func applyFlowStagePolicy() {
         arServiceContainer.applyStagePolicy(
             scene: coordinator.scene,
-            setupStage: coordinator.setupStage,
-            legacyAprilTagEnabled: coordinator.showsLegacyScanningUI
+            setupStage: coordinator.setupStage
         )
     }
 
-    private func disconnectFromHome() {
+    private func disconnectToConnect() {
         pendingMapLoadTask?.cancel()
         pendingMapLoadTask = nil
         arServiceContainer.stop()

@@ -25,7 +25,6 @@ struct FlowHomeView: View {
     let onCreateNewMap: () -> Void
     let onLoadMap: (String) -> Void
     let onDisconnect: () -> Void
-    let onOpenLegacy: () -> Void
 
     @State private var showLoadMapSheet = false
     @State private var savedMaps: [RoomMapManifest] = []
@@ -77,10 +76,6 @@ struct FlowHomeView: View {
             }
 
             Spacer()
-
-            Button("Open legacy scanning UI", action: onOpenLegacy)
-                .font(.caption)
-                .foregroundStyle(.secondary)
         }
         .padding()
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -135,7 +130,6 @@ struct FlowSetupView: View {
     let onFinishPlayingArea: () -> Void
     let onBack: () -> Void
     let onAbortToHome: () -> Void
-    let onOpenLegacy: () -> Void
 
     var body: some View {
         VStack(spacing: 0) {
@@ -216,8 +210,6 @@ struct FlowSetupView: View {
 
                 playingAreaActionButtons
             }
-        default:
-            EmptyView()
         }
     }
 
@@ -611,60 +603,210 @@ private func checklistRow(title: String, isComplete: Bool, detail: String) -> so
     }
 }
 
-struct FlowSetupPlaceholderView: View {
-    let stage: SetupStage
-    let onOpenLegacy: () -> Void
+struct FlowLiveView: View {
+    @Bindable var arServiceContainer: ARServiceContainer
+    let onDisconnect: () -> Void
+
+    @State private var showSaveMapSheet = false
+    @State private var isSavingMap = false
+    @State private var mapSaveMessage: String?
+    @State private var mapSaveError: String?
 
     var body: some View {
-        placeholderScene(
-            title: "Setup",
-            detail: "Current stage: \(stageLabel(stage))",
-            actionTitle: "Open legacy scanning UI",
-            action: onOpenLegacy
-        )
-    }
-}
+        @Bindable var syncService = arServiceContainer.roomBatchSync
 
-struct FlowLivePlaceholderView: View {
-    let onOpenLegacy: () -> Void
+        VStack(spacing: 0) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("Live")
+                        .font(.largeTitle.bold())
 
-    var body: some View {
-        placeholderScene(
-            title: "Live",
-            detail: "Continuous sync and save map will live here in a later phase.",
-            actionTitle: "Open legacy scanning UI",
-            action: onOpenLegacy
-        )
+                    liveSyncCard(autoFlushEnabled: $syncService.autoFlushEnabled, syncService: syncService)
+                    liveSaveMapCard
+                }
+                .padding(.horizontal, 16)
+                .padding(.top, 8)
+                .padding(.bottom, 24)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .sheet(isPresented: $showSaveMapSheet) {
+            SaveRoomMapSheet(
+                defaultName: RoomMapNameFormatter.defaultName(),
+                onSave: { name in
+                    showSaveMapSheet = false
+                    saveMap(named: name)
+                },
+                onCancel: {
+                    showSaveMapSheet = false
+                }
+            )
+        }
     }
-}
 
-private func stageLabel(_ stage: SetupStage) -> String {
-    switch stage {
-    case .relocalizing: "Relocalizing"
-    case .scanning: "Scanning"
-    case .floorSelect: "Floor select"
-    case .screenSelect: "Screen select"
-    case .playingArea: "Playing area"
-    }
-}
+    private var liveSaveMapCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Saved maps")
+                .font(.headline)
 
-private func placeholderScene(
-    title: String,
-    detail: String,
-    actionTitle: String,
-    action: @escaping () -> Void
-) -> some View {
-    VStack(spacing: 16) {
-        Text(title)
-            .font(.largeTitle.bold())
-        Text(detail)
-            .font(.body)
-            .foregroundStyle(.secondary)
-            .multilineTextAlignment(.center)
-        Button(actionTitle, action: action)
-            .buttonStyle(.borderedProminent)
+            Text("Save the current world map and all detections for a future session.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+
+            HStack {
+                Button("Save") {
+                    mapSaveError = nil
+                    mapSaveMessage = nil
+                    showSaveMapSheet = true
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(
+                    !arServiceContainer.isARSessionActive
+                        || isSavingMap
+                        || arServiceContainer.isRestoringMap
+                )
+
+                if isSavingMap {
+                    ProgressView()
+                        .controlSize(.small)
+                }
+
+                Spacer()
+            }
+
+            if let mapSaveMessage {
+                Text(mapSaveMessage)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            if let mapSaveError {
+                Text(mapSaveError)
+                    .font(.caption)
+                    .foregroundStyle(.red)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(16)
+        .background(.ultraThinMaterial)
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
-    .padding()
-    .frame(maxWidth: .infinity, maxHeight: .infinity)
-    .background(Color(.systemBackground))
+
+    private func liveSyncCard(
+        autoFlushEnabled: Binding<Bool>,
+        syncService: RoomBatchSync
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                Circle()
+                    .fill(syncStatusColor(syncService))
+                    .frame(width: 10, height: 10)
+
+                Text("Room sync")
+                    .font(.headline)
+
+                if syncService.isSyncing {
+                    ProgressView()
+                        .controlSize(.small)
+                }
+            }
+
+            Text(syncService.remoteURLString)
+                .font(.caption.monospaced())
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+
+            Toggle("Auto sync every \(Int(syncService.flushInterval))s", isOn: autoFlushEnabled)
+
+            HStack {
+                Button("Sync now") {
+                    Task {
+                        await arServiceContainer.roomBatchSync.flush(
+                            container: arServiceContainer,
+                            force: true
+                        )
+                    }
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(syncService.isSyncing)
+
+                Button("Disconnect", role: .destructive, action: onDisconnect)
+                    .buttonStyle(.bordered)
+
+                Spacer()
+            }
+
+            Text("Pending point ops: \(arServiceContainer.pointSyncQueue.pendingCount)")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+
+            if let lastSyncLog = syncService.lastSyncLog {
+                Text(lastSyncLog.logLine)
+                    .font(.caption2.monospaced())
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            if let lastSyncDate = syncService.lastSyncDate {
+                Text("Last sync: \(lastSyncDate.formatted(date: .omitted, time: .standard))")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            } else {
+                Text("Not synced yet")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            if let error = syncService.lastSyncError {
+                Text(error)
+                    .font(.caption)
+                    .foregroundStyle(.red)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(16)
+        .background(.ultraThinMaterial)
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+
+    private func syncStatusColor(_ syncService: RoomBatchSync) -> Color {
+        if !syncService.isConnected {
+            return .gray
+        }
+        if syncService.isSyncing {
+            return .orange
+        }
+        if syncService.lastSyncError != nil {
+            return .red
+        }
+        if syncService.lastSyncDate != nil {
+            return .green
+        }
+        return .gray
+    }
+
+    private func saveMap(named name: String) {
+        isSavingMap = true
+        mapSaveError = nil
+        mapSaveMessage = nil
+
+        Task {
+            do {
+                let manifest = try await arServiceContainer.saveRoomMap(named: name)
+                await MainActor.run {
+                    isSavingMap = false
+                    mapSaveMessage = "Saved \"\(manifest.displayName)\"."
+                }
+            } catch {
+                await MainActor.run {
+                    isSavingMap = false
+                    mapSaveError = error.localizedDescription
+                }
+            }
+        }
+    }
 }

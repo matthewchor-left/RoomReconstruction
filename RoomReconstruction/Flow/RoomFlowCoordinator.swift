@@ -41,20 +41,10 @@ final class RoomFlowCoordinator {
     private(set) var setupStage: SetupStage?
     private(set) var setupRunKind: SetupRunKind?
     private(set) var pendingLoadMapID: String?
-    private(set) var showsLegacyScanningUI = false
     private(set) var invalidatedConfirmationStages: Set<SetupStage> = []
-
-    func showLegacyScanning() {
-        showsLegacyScanningUI = true
-    }
-
-    func dismissLegacyScanning() {
-        showsLegacyScanningUI = false
-    }
 
     func connectSucceeded() {
         scene = .home
-        showsLegacyScanningUI = false
     }
 
     func disconnect() {

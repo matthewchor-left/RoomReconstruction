@@ -54,23 +54,13 @@ final class ARServiceContainer {
 
     func applyStagePolicy(
         scene: RoomScene,
-        setupStage: SetupStage?,
-        legacyAprilTagEnabled: Bool = false
+        setupStage: SetupStage?
     ) {
-        var configuration = SetupStagePolicy.configuration(
+        let configuration = SetupStagePolicy.configuration(
             scene: scene,
             setupStage: setupStage,
             hasPendingLoadedMapState: hasPendingLoadedMapState
         )
-        if legacyAprilTagEnabled {
-            configuration = SetupStagePolicyConfiguration(
-                allowsPlaneSyncEnqueue: configuration.allowsPlaneSyncEnqueue,
-                allowsPointSyncEnqueue: configuration.allowsPointSyncEnqueue,
-                liveMapSyncEnabled: configuration.liveMapSyncEnabled,
-                aprilTagDetectionEnabled: true,
-                screenSelectionFocusEnabled: configuration.screenSelectionFocusEnabled
-            )
-        }
         planeDetection.allowsLiveSyncEnqueue = configuration.allowsPlaneSyncEnqueue
         featurePointCloud.allowsLiveSyncEnqueue = configuration.allowsPointSyncEnqueue
         liveMapSyncEnabled = configuration.liveMapSyncEnabled
