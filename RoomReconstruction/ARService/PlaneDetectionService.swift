@@ -635,8 +635,12 @@ final class PlaneDetectionService: NSObject {
         edgeRoot.children.removeAll()
         guard let edge = appearance.edge else { return }
 
-        let points = PlaneMeshFactory.extentRectanglePoints(for: planeAnchor)
-        guard points.count == 4 else { return }
+        let points = PlaneMeshFactory.boundaryPolygonPoints(for: planeAnchor)
+        guard points.count >= 3 else { return }
+
+        let placement = PlaneMeshFactory.modelPlacement(for: planeAnchor)
+        edgeRoot.position = placement.position
+        edgeRoot.orientation = placement.orientation
 
         let edgeEntity: Entity
         switch edge.style {

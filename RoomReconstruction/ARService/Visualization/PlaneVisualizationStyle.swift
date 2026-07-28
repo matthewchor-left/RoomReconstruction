@@ -33,12 +33,7 @@ struct PlaneOverlayAppearance {
 
 enum PlaneVisualizationStyle {
 
-    static let selectedAlpha: CGFloat = 0.40
-    static let classifiedAlpha: CGFloat = 0.22
-    static let fallbackAlpha: CGFloat = 0.15
-
-    static let candidateFillAlpha: CGFloat = 0.18
-    static let suggestedFillAlpha: CGFloat = 0.10
+    static let activeFillAlpha: CGFloat = 0.18
     static let dimmedFillAlpha: CGFloat = 0.08
 
     static let dashedEdgeThicknessMeters: Float = 0.008
@@ -71,16 +66,8 @@ enum PlaneVisualizationStyle {
         floorHighlight: FloorHighlightRole,
         screenHighlight: ScreenHighlightRole
     ) -> PlaneOverlayAppearance {
-        let classification: ARPlaneAnchor.Classification?
-        if ARPlaneAnchor.isClassificationSupported {
-            classification = plane.classification
-        } else {
-            classification = nil
-        }
-
-        return appearance(
+        appearance(
             alignment: plane.alignment,
-            classification: classification,
             mode: mode,
             floorHighlight: floorHighlight,
             screenHighlight: screenHighlight
@@ -89,20 +76,13 @@ enum PlaneVisualizationStyle {
 
     static func appearance(
         alignment: ARPlaneAnchor.Alignment,
-        classification: ARPlaneAnchor.Classification?,
         mode: PlaneSelectionVisualizationMode,
         floorHighlight: FloorHighlightRole,
         screenHighlight: ScreenHighlightRole
     ) -> PlaneOverlayAppearance {
         switch mode {
         case .discovery:
-            let fillColor = discoveryFillColor(
-                alignment: alignment,
-                classification: classification,
-                floorHighlight: floorHighlight,
-                screenHighlight: screenHighlight
-            )
-            return PlaneOverlayAppearance(showsFill: true, fillColor: fillColor, edge: nil)
+            return discoveryAppearance(alignment: alignment)
         case .floorSelect:
             return floorSelectAppearance(alignment: alignment, highlight: floorHighlight)
         case .screenSelect:
@@ -143,19 +123,28 @@ enum PlaneVisualizationStyle {
 
     /// Legend entries for the UI, kept in sync with plane colors.
     static let legendItems: [(color: UIColor, label: String)] = [
-        (floorAccentColor.withAlphaComponent(candidateFillAlpha), "Selected floor"),
-        (floorAccentColor.withAlphaComponent(suggestedFillAlpha), "Suggested floor"),
-        (screenAccentColor.withAlphaComponent(candidateFillAlpha), "Selected screen"),
-        (UIColor.systemGreen.withAlphaComponent(classifiedAlpha), "Floor"),
-        (UIColor.systemOrange.withAlphaComponent(classifiedAlpha), "Table"),
-        (UIColor.systemPurple.withAlphaComponent(classifiedAlpha), "Wall"),
-        (UIColor.systemCyan.withAlphaComponent(classifiedAlpha), "Ceiling"),
-        (UIColor.systemBrown.withAlphaComponent(classifiedAlpha), "Door"),
-        (UIColor.systemTeal.withAlphaComponent(classifiedAlpha), "Window"),
-        (UIColor.systemYellow.withAlphaComponent(classifiedAlpha), "Seat"),
-        (UIColor.systemGray.withAlphaComponent(fallbackAlpha), "Unclassified horizontal"),
-        (UIColor.systemIndigo.withAlphaComponent(fallbackAlpha), "Unclassified vertical"),
+        (floorAccentColor.withAlphaComponent(activeFillAlpha), "Horizontal plane"),
+        (screenAccentColor.withAlphaComponent(activeFillAlpha), "Vertical plane"),
+        (floorAccentColor.withAlphaComponent(dimmedFillAlpha), "Inactive horizontal"),
+        (screenAccentColor.withAlphaComponent(dimmedFillAlpha), "Inactive vertical"),
     ]
+
+    private static func accentColor(for alignment: ARPlaneAnchor.Alignment) -> UIColor {
+        alignment == .horizontal ? floorAccentColor : screenAccentColor
+    }
+
+    private static func discoveryAppearance(alignment: ARPlaneAnchor.Alignment) -> PlaneOverlayAppearance {
+        let accent = accentColor(for: alignment)
+        return PlaneOverlayAppearance(
+            showsFill: true,
+            fillColor: accent.withAlphaComponent(activeFillAlpha),
+            edge: PlaneEdgeAppearance(
+                style: .dashed,
+                color: accent,
+                thicknessMeters: dashedEdgeThicknessMeters
+            )
+        )
+    }
 
     private static func floorSelectAppearance(
         alignment: ARPlaneAnchor.Alignment,
@@ -165,31 +154,9 @@ enum PlaneVisualizationStyle {
 
         switch highlight {
         case .candidate, .confirmed:
-            return PlaneOverlayAppearance(
-                showsFill: true,
-                fillColor: floorAccentColor.withAlphaComponent(candidateFillAlpha),
-                edge: PlaneEdgeAppearance(
-                    style: .solid,
-                    color: floorAccentColor,
-                    thicknessMeters: solidEdgeThicknessMeters
-                )
-            )
-        case .suggested:
-            return PlaneOverlayAppearance(
-                showsFill: true,
-                fillColor: floorAccentColor.withAlphaComponent(suggestedFillAlpha),
-                edge: PlaneEdgeAppearance(
-                    style: .dashed,
-                    color: floorAccentColor,
-                    thicknessMeters: dashedEdgeThicknessMeters
-                )
-            )
+            return activeAppearance(accent: floorAccentColor)
         case .none:
-            return PlaneOverlayAppearance(
-                showsFill: true,
-                fillColor: floorAccentColor.withAlphaComponent(dimmedFillAlpha),
-                edge: nil
-            )
+            return dimmedAppearance(accent: floorAccentColor)
         }
     }
 
@@ -201,80 +168,34 @@ enum PlaneVisualizationStyle {
 
         switch highlight {
         case .candidate, .confirmed:
-            return PlaneOverlayAppearance(
-                showsFill: true,
-                fillColor: screenAccentColor.withAlphaComponent(candidateFillAlpha),
-                edge: PlaneEdgeAppearance(
-                    style: .solid,
-                    color: screenAccentColor,
-                    thicknessMeters: solidEdgeThicknessMeters
-                )
-            )
+            return activeAppearance(accent: screenAccentColor)
         case .none:
-            return PlaneOverlayAppearance(
-                showsFill: true,
-                fillColor: screenAccentColor.withAlphaComponent(dimmedFillAlpha),
-                edge: nil
-            )
+            return dimmedAppearance(accent: screenAccentColor)
         }
     }
 
-    private static func discoveryFillColor(
-        alignment: ARPlaneAnchor.Alignment,
-        classification: ARPlaneAnchor.Classification?,
-        floorHighlight: FloorHighlightRole,
-        screenHighlight: ScreenHighlightRole
-    ) -> UIColor {
-        if alignment == .vertical {
-            switch screenHighlight {
-            case .confirmed, .candidate:
-                return screenAccentColor.withAlphaComponent(selectedAlpha)
-            case .none:
-                break
-            }
-        }
+    private static func activeAppearance(accent: UIColor) -> PlaneOverlayAppearance {
+        PlaneOverlayAppearance(
+            showsFill: true,
+            fillColor: accent.withAlphaComponent(activeFillAlpha),
+            edge: PlaneEdgeAppearance(
+                style: .solid,
+                color: accent,
+                thicknessMeters: solidEdgeThicknessMeters
+            )
+        )
+    }
 
-        switch floorHighlight {
-        case .confirmed, .candidate:
-            return floorAccentColor.withAlphaComponent(selectedAlpha)
-        case .suggested:
-            if classification == .floor {
-                return floorAccentColor.withAlphaComponent(classifiedAlpha)
-            }
-            return UIColor.systemYellow.withAlphaComponent(classifiedAlpha)
-        case .none:
-            break
-        }
-
-        if let classification {
-            switch classification {
-            case .floor:
-                return floorAccentColor.withAlphaComponent(classifiedAlpha)
-            case .table:
-                return UIColor.systemOrange.withAlphaComponent(classifiedAlpha)
-            case .wall:
-                return UIColor.systemPurple.withAlphaComponent(classifiedAlpha)
-            case .ceiling:
-                return UIColor.systemCyan.withAlphaComponent(classifiedAlpha)
-            case .door:
-                return UIColor.systemBrown.withAlphaComponent(classifiedAlpha)
-            case .window:
-                return UIColor.systemTeal.withAlphaComponent(classifiedAlpha)
-            case .seat:
-                return UIColor.systemYellow.withAlphaComponent(classifiedAlpha)
-            @unknown default:
-                break
-            }
-        }
-
-        switch alignment {
-        case .horizontal:
-            return UIColor.systemGray.withAlphaComponent(fallbackAlpha)
-        case .vertical:
-            return UIColor.systemIndigo.withAlphaComponent(fallbackAlpha)
-        @unknown default:
-            return UIColor.systemGray.withAlphaComponent(fallbackAlpha)
-        }
+    private static func dimmedAppearance(accent: UIColor) -> PlaneOverlayAppearance {
+        PlaneOverlayAppearance(
+            showsFill: true,
+            fillColor: accent.withAlphaComponent(dimmedFillAlpha),
+            edge: PlaneEdgeAppearance(
+                style: .dashed,
+                color: accent,
+                thicknessMeters: dashedEdgeThicknessMeters
+            )
+        )
     }
 
     private static func alignmentLabel(for alignment: ARPlaneAnchor.Alignment) -> String {

@@ -7,7 +7,6 @@ import Foundation
 
 enum FloorHighlightRole: Equatable {
     case none
-    case suggested
     case candidate
     case confirmed
 }
@@ -68,9 +67,6 @@ struct FloorSelectionModel: Equatable {
     func highlightRole(for planeID: UUID) -> FloorHighlightRole {
         if planeID == confirmedFloorID {
             return .confirmed
-        }
-        if operatorSelectedFloorID == nil, planeID == suggestedFloorID {
-            return .suggested
         }
         if confirmedFloorID == nil, planeID == candidateFloorID {
             return .candidate

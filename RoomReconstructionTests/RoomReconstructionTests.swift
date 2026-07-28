@@ -765,40 +765,37 @@ final class RoomReconstructionTests: XCTestCase {
     }
 
     func testPlaneSelectionAppearanceUsesEdgePrimaryFillOnFloorSelect() {
-        let suggested = PlaneVisualizationStyle.appearance(
-            alignment: .horizontal,
-            classification: .floor,
-            mode: .floorSelect,
-            floorHighlight: .suggested,
-            screenHighlight: .none
-        )
         let candidate = PlaneVisualizationStyle.appearance(
             alignment: .horizontal,
-            classification: .floor,
             mode: .floorSelect,
             floorHighlight: .candidate,
             screenHighlight: .none
         )
+        let inactive = PlaneVisualizationStyle.appearance(
+            alignment: .horizontal,
+            mode: .floorSelect,
+            floorHighlight: .none,
+            screenHighlight: .none
+        )
         let hiddenVertical = PlaneVisualizationStyle.appearance(
             alignment: .vertical,
-            classification: .wall,
             mode: .floorSelect,
             floorHighlight: .none,
             screenHighlight: .none
         )
 
         XCTAssertEqual(
-            suggested.fillColor.cgColor.alpha,
-            PlaneVisualizationStyle.suggestedFillAlpha,
-            accuracy: 0.001
-        )
-        XCTAssertEqual(suggested.edge?.style, .dashed)
-        XCTAssertEqual(
             candidate.fillColor.cgColor.alpha,
-            PlaneVisualizationStyle.candidateFillAlpha,
+            PlaneVisualizationStyle.activeFillAlpha,
             accuracy: 0.001
         )
         XCTAssertEqual(candidate.edge?.style, .solid)
+        XCTAssertEqual(
+            inactive.fillColor.cgColor.alpha,
+            PlaneVisualizationStyle.dimmedFillAlpha,
+            accuracy: 0.001
+        )
+        XCTAssertEqual(inactive.edge?.style, .dashed)
         XCTAssertFalse(hiddenVertical.showsFill)
         XCTAssertNil(hiddenVertical.edge)
     }
@@ -806,27 +803,60 @@ final class RoomReconstructionTests: XCTestCase {
     func testPlaneSelectionAppearanceUsesTealEdgeOnScreenSelect() {
         let candidate = PlaneVisualizationStyle.appearance(
             alignment: .vertical,
-            classification: .wall,
             mode: .screenSelect,
             floorHighlight: .none,
             screenHighlight: .candidate
         )
+        let inactive = PlaneVisualizationStyle.appearance(
+            alignment: .vertical,
+            mode: .screenSelect,
+            floorHighlight: .none,
+            screenHighlight: .none
+        )
         let hiddenHorizontal = PlaneVisualizationStyle.appearance(
             alignment: .horizontal,
-            classification: .floor,
             mode: .screenSelect,
             floorHighlight: .none,
             screenHighlight: .none
         )
 
         XCTAssertEqual(candidate.edge?.style, .solid)
+        XCTAssertEqual(inactive.edge?.style, .dashed)
         XCTAssertEqual(
             candidate.fillColor.cgColor.alpha,
-            PlaneVisualizationStyle.candidateFillAlpha,
+            PlaneVisualizationStyle.activeFillAlpha,
             accuracy: 0.001
         )
         XCTAssertFalse(hiddenHorizontal.showsFill)
         XCTAssertNil(hiddenHorizontal.edge)
+    }
+
+    func testDiscoveryAppearanceUsesAlignmentColorsAndDashedEdges() {
+        let horizontal = PlaneVisualizationStyle.appearance(
+            alignment: .horizontal,
+            mode: .discovery,
+            floorHighlight: .confirmed,
+            screenHighlight: .none
+        )
+        let vertical = PlaneVisualizationStyle.appearance(
+            alignment: .vertical,
+            mode: .discovery,
+            floorHighlight: .none,
+            screenHighlight: .confirmed
+        )
+
+        XCTAssertEqual(horizontal.edge?.style, .dashed)
+        XCTAssertEqual(vertical.edge?.style, .dashed)
+        XCTAssertEqual(
+            horizontal.fillColor.cgColor.alpha,
+            PlaneVisualizationStyle.activeFillAlpha,
+            accuracy: 0.001
+        )
+        XCTAssertEqual(
+            vertical.fillColor.cgColor.alpha,
+            PlaneVisualizationStyle.activeFillAlpha,
+            accuracy: 0.001
+        )
     }
 
     func testDashedPolylineCreatesMultipleSegments() {
@@ -854,7 +884,7 @@ final class RoomReconstructionTests: XCTestCase {
 
         XCTAssertEqual(model.candidateFloorID, suggested)
         XCTAssertFalse(model.hasConfirmedFloor)
-        XCTAssertEqual(model.highlightRole(for: suggested), .suggested)
+        XCTAssertEqual(model.highlightRole(for: suggested), .candidate)
         XCTAssertFalse(model.isSelectedFloorForSync(planeID: suggested))
     }
 

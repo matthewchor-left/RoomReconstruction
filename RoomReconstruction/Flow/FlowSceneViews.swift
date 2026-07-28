@@ -532,7 +532,7 @@ struct FlowFloorSelectStageView: View {
             Text("Choose the play-area floor")
                 .font(.subheadline.weight(.semibold))
 
-            Text("The dashed green outline is the classifier suggestion.")
+            Text("The default selection is the classifier suggestion until you tap another plane.")
             Text("Tap a different horizontal plane if needed.")
             Text("Tap Confirm floor when the selection is correct.")
         }
