@@ -65,8 +65,13 @@ final class ARServiceContainer {
         featurePointCloud.allowsLiveSyncEnqueue = configuration.allowsPointSyncEnqueue
         liveMapSyncEnabled = configuration.liveMapSyncEnabled
         planeDetection.floorConfirmMode = floorConfirmMode(scene: scene, setupStage: setupStage)
+        planeDetection.setFloorSelectionFocusEnabled(configuration.floorSelectionFocusEnabled)
         planeDetection.setScreenSelectionFocusEnabled(configuration.screenSelectionFocusEnabled)
         screenDetection.aprilTagDetectionEnabled = configuration.aprilTagDetectionEnabled
+
+        if setupStage == .playingArea {
+            playingAreaCapture.reconcileFloor(planeDetection.state.selectedFloor)
+        }
     }
 
     func applyInvalidatedConfirmationStages(_ stages: Set<SetupStage>) {

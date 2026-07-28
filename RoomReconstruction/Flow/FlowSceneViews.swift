@@ -316,12 +316,12 @@ struct FlowPlayingAreaStageView: View {
 
     private var playingAreaGuidanceCard: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("Walk the play-zone perimeter")
+            Text("Outline the play zone")
                 .font(.subheadline.weight(.semibold))
 
-            Text("Tap Start, then walk the boundary with the phone.")
-            Text("Your camera path is projected onto the confirmed floor.")
-            Text("Tap Stop when you return to the start to close the area.")
+            Text("Aim the center reticle at the floor and trace the boundary.")
+            Text("Green means the aim hits the confirmed floor within 5 m.")
+            Text("Tap Start to record, then Stop when the outline is complete.")
         }
         .font(.caption)
         .foregroundStyle(.secondary)
@@ -339,6 +339,34 @@ struct FlowPlayingAreaStageView: View {
             floor.depth,
             floor.height
         )
+    }
+}
+
+struct AimingCenterReticle: View {
+    let validity: PlayingAreaAimValidity
+
+    var body: some View {
+        ZStack {
+            Circle()
+                .strokeBorder(color, lineWidth: 2)
+                .frame(width: 28, height: 28)
+
+            Circle()
+                .fill(color)
+                .frame(width: 4, height: 4)
+        }
+        .allowsHitTesting(false)
+    }
+
+    private var color: Color {
+        switch validity {
+        case .valid:
+            return .green
+        case .invalid:
+            return .red
+        case .noFloor:
+            return .gray
+        }
     }
 }
 
@@ -385,7 +413,7 @@ struct FlowScreenSelectStageView: View {
                 .font(.subheadline.weight(.semibold))
 
             Text("Tap the vertical plane where the screen sits.")
-            Text("Screen size comes from the plane extent in this version.")
+            Text("The solid teal outline marks your selected screen plane.")
             Text("Tap Confirm screen when the selection is correct.")
         }
         .font(.caption)
@@ -504,7 +532,7 @@ struct FlowFloorSelectStageView: View {
             Text("Choose the play-area floor")
                 .font(.subheadline.weight(.semibold))
 
-            Text("The highlighted plane is the classifier suggestion.")
+            Text("The dashed green outline is the classifier suggestion.")
             Text("Tap a different horizontal plane if needed.")
             Text("Tap Confirm floor when the selection is correct.")
         }

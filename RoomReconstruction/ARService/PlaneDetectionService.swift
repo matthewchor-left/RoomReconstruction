@@ -33,7 +33,13 @@ final class PlaneDetectionService: NSObject {
     private var floorSelection = FloorSelectionModel()
     private var screenSelection = ScreenSelectionModel()
     private var lastNotifiedConfirmedFloorID: UUID?
+    var floorSelectionFocusEnabled = false
     var screenSelectionFocusEnabled = false
+
+    private enum PlaneEntityName {
+        static let fill = "plane-fill"
+        static let edge = "plane-edge"
+    }
 
     var hasConfirmedFloor: Bool {
         floorSelection.hasConfirmedFloor
@@ -67,6 +73,7 @@ final class PlaneDetectionService: NSObject {
         planeAnchors.removeAll()
         floorSelection = FloorSelectionModel()
         screenSelection = ScreenSelectionModel()
+        floorSelectionFocusEnabled = false
         screenSelectionFocusEnabled = false
         lastNotifiedConfirmedFloorID = nil
         state = .scanning
@@ -91,6 +98,7 @@ final class PlaneDetectionService: NSObject {
         planeAnchors.removeAll()
         floorSelection = FloorSelectionModel()
         screenSelection = ScreenSelectionModel()
+        floorSelectionFocusEnabled = false
         screenSelectionFocusEnabled = false
         lastNotifiedConfirmedFloorID = nil
         onSelectedFloorChanged?(nil)
@@ -120,6 +128,13 @@ final class PlaneDetectionService: NSObject {
 
     func clearConfirmedScreen() {
         screenSelection.clearSelection()
+        refreshAllPlaneAppearances()
+        updateDetectionState()
+    }
+
+    func setFloorSelectionFocusEnabled(_ enabled: Bool) {
+        guard floorSelectionFocusEnabled != enabled else { return }
+        floorSelectionFocusEnabled = enabled
         refreshAllPlaneAppearances()
         updateDetectionState()
     }
@@ -207,9 +222,8 @@ final class PlaneDetectionService: NSObject {
         updateSuggestedFloorID()
 
         for planeAnchor in planes {
-            let color = planeColor(for: planeAnchor)
-            addPlaneEntityIfNeeded(for: planeAnchor, color: color, in: arView)
-            updatePlaneEntity(for: planeAnchor, color: color)
+            addPlaneEntityIfNeeded(for: planeAnchor, in: arView)
+            updatePlaneOverlay(for: planeAnchor)
         }
 
         refreshChangedPlaneAppearances(
@@ -250,9 +264,8 @@ final class PlaneDetectionService: NSObject {
         updateSuggestedFloorID()
 
         for planeAnchor in planeAnchors.values {
-            let color = planeColor(for: planeAnchor)
-            addPlaneEntityIfNeeded(for: planeAnchor, color: color, in: arView)
-            updatePlaneEntity(for: planeAnchor, color: color)
+            addPlaneEntityIfNeeded(for: planeAnchor, in: arView)
+            updatePlaneOverlay(for: planeAnchor)
         }
 
         purgeStalePlaneEntities(in: arView)
@@ -260,11 +273,8 @@ final class PlaneDetectionService: NSObject {
     }
 
     private func refreshAllPlaneAppearances() {
-        guard let arView else { return }
-
         for planeAnchor in planeAnchors.values {
-            let color = planeColor(for: planeAnchor)
-            updatePlaneMaterial(for: planeAnchor.identifier, color: color)
+            updatePlaneOverlay(for: planeAnchor)
         }
     }
 
@@ -280,9 +290,8 @@ final class PlaneDetectionService: NSObject {
         )
 
         for id in highlightIDs.union(changedIDs) {
-            guard planeAnchors[id] != nil else { continue }
-            let color = planeColor(for: planeAnchors[id]!)
-            updatePlaneMaterial(for: id, color: color)
+            guard let planeAnchor = planeAnchors[id] else { continue }
+            updatePlaneOverlay(for: planeAnchor)
         }
     }
 
@@ -522,19 +531,26 @@ final class PlaneDetectionService: NSObject {
         )
     }
 
-    private func planeColor(for plane: ARPlaneAnchor) -> UIColor {
-        if screenSelectionFocusEnabled, plane.alignment == .vertical {
-            return PlaneVisualizationStyle.color(
-                for: plane,
-                screenHighlightRole: screenSelection.highlightRole(for: plane.identifier)
-            )
-        }
-
-        return PlaneVisualizationStyle.color(
+    private func planeOverlayAppearance(for plane: ARPlaneAnchor) -> PlaneOverlayAppearance {
+        PlaneVisualizationStyle.appearance(
             for: plane,
-            highlightRole: floorSelection.highlightRole(for: plane.identifier)
+            mode: visualizationMode(),
+            floorHighlight: floorSelection.highlightRole(for: plane.identifier),
+            screenHighlight: screenSelection.highlightRole(for: plane.identifier)
         )
     }
+
+    private func visualizationMode() -> PlaneSelectionVisualizationMode {
+        if screenSelectionFocusEnabled {
+            return .screenSelect
+        }
+        if floorSelectionFocusEnabled {
+            return .floorSelect
+        }
+        return .discovery
+    }
+
+    // MARK: - Scene entities
 
     private func updateSuggestedFloorID() {
         let suggestedID = Self.suggestFloorAnchorID(
@@ -542,8 +558,6 @@ final class PlaneDetectionService: NSObject {
         )
         floorSelection.updateSuggested(suggestedID)
     }
-
-    // MARK: - Scene entities
 
     private func clearVisualization() {
         guard let arView else {
@@ -559,59 +573,90 @@ final class PlaneDetectionService: NSObject {
 
     private func addPlaneEntityIfNeeded(
         for planeAnchor: ARPlaneAnchor,
-        color: UIColor,
         in arView: ARView
     ) {
         guard planeEntities[planeAnchor.identifier] == nil else { return }
-        guard let mesh = PlaneMeshFactory.mesh(from: planeAnchor) else { return }
+        guard PlaneMeshFactory.mesh(from: planeAnchor) != nil else { return }
 
-        let placement = PlaneMeshFactory.modelPlacement(for: planeAnchor)
+        let fillModel = ModelEntity()
+        fillModel.name = PlaneEntityName.fill
 
-        var material = SimpleMaterial()
-        material.color = .init(tint: color)
-        material.roughness = 1.0
-        material.metallic = 0.0
-
-        let model = ModelEntity(mesh: mesh, materials: [material])
-        model.position = placement.position
-        model.orientation = placement.orientation
+        let edgeRoot = Entity()
+        edgeRoot.name = PlaneEntityName.edge
 
         let anchorEntity = AnchorEntity(anchor: planeAnchor)
-        anchorEntity.addChild(model)
+        anchorEntity.addChild(fillModel)
+        anchorEntity.addChild(edgeRoot)
         arView.scene.addAnchor(anchorEntity)
         planeEntities[planeAnchor.identifier] = anchorEntity
     }
 
-    private func updatePlaneEntity(for planeAnchor: ARPlaneAnchor, color: UIColor) {
-        guard let mesh = PlaneMeshFactory.mesh(from: planeAnchor),
-              let anchorEntity = planeEntities[planeAnchor.identifier],
-              let model = anchorEntity.children.first as? ModelEntity else {
+    private func updatePlaneOverlay(for planeAnchor: ARPlaneAnchor) {
+        let appearance = planeOverlayAppearance(for: planeAnchor)
+        guard let anchorEntity = planeEntities[planeAnchor.identifier] else { return }
+
+        updatePlaneFill(for: planeAnchor, appearance: appearance, in: anchorEntity)
+        updatePlaneEdge(for: planeAnchor, appearance: appearance, in: anchorEntity)
+    }
+
+    private func updatePlaneFill(
+        for planeAnchor: ARPlaneAnchor,
+        appearance: PlaneOverlayAppearance,
+        in anchorEntity: AnchorEntity
+    ) {
+        guard let fillModel = anchorEntity.children.first(where: { $0.name == PlaneEntityName.fill }) as? ModelEntity,
+              let mesh = PlaneMeshFactory.mesh(from: planeAnchor) else {
             return
         }
 
         let placement = PlaneMeshFactory.modelPlacement(for: planeAnchor)
+        fillModel.position = placement.position
+        fillModel.orientation = placement.orientation
+        fillModel.isEnabled = appearance.showsFill
+
+        guard appearance.showsFill else { return }
 
         var material = SimpleMaterial()
-        material.color = .init(tint: color)
+        material.color = .init(tint: appearance.fillColor)
         material.roughness = 1.0
         material.metallic = 0.0
-
-        model.position = placement.position
-        model.orientation = placement.orientation
-        model.model = ModelComponent(mesh: mesh, materials: [material])
+        fillModel.model = ModelComponent(mesh: mesh, materials: [material])
     }
 
-    private func updatePlaneMaterial(for planeID: UUID, color: UIColor) {
-        guard let model = planeEntities[planeID]?.children.first as? ModelEntity else { return }
-
-        var material = SimpleMaterial()
-        material.color = .init(tint: color)
-        material.roughness = 1.0
-        material.metallic = 0.0
-
-        if let mesh = model.model?.mesh {
-            model.model = ModelComponent(mesh: mesh, materials: [material])
+    private func updatePlaneEdge(
+        for planeAnchor: ARPlaneAnchor,
+        appearance: PlaneOverlayAppearance,
+        in anchorEntity: AnchorEntity
+    ) {
+        guard let edgeRoot = anchorEntity.children.first(where: { $0.name == PlaneEntityName.edge }) else {
+            return
         }
+
+        edgeRoot.children.removeAll()
+        guard let edge = appearance.edge else { return }
+
+        let points = PlaneMeshFactory.extentRectanglePoints(for: planeAnchor)
+        guard points.count == 4 else { return }
+
+        let edgeEntity: Entity
+        switch edge.style {
+        case .solid:
+            edgeEntity = ObjectBoundingBoxFactory.makePolyline(
+                points: points,
+                isClosed: true,
+                thickness: edge.thicknessMeters,
+                color: edge.color
+            )
+        case .dashed:
+            edgeEntity = ObjectBoundingBoxFactory.makeDashedPolyline(
+                points: points,
+                isClosed: true,
+                thickness: edge.thicknessMeters,
+                color: edge.color
+            )
+        }
+
+        edgeRoot.addChild(edgeEntity)
     }
 
     // MARK: - Floor selection

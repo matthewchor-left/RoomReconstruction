@@ -16,10 +16,11 @@ final class PlayingAreaCaptureService: NSObject {
     private(set) var statusText = "Detect a floor to outline a playing area."
     private(set) var vertices: [SIMD3<Float>] = []
     private(set) var floorPlaneID: String?
+    private(set) var aimValidity: PlayingAreaAimValidity = .noFloor
 
     private weak var arView: ARView?
     private var floorProjection: FloorPlaneProjection?
-    private var cameraTrajectory: [SIMD3<Float>] = []
+    private var floorHits: [SIMD3<Float>] = []
     private var preview: AnchorEntity?
 
     func bind(arView: ARView) {
@@ -40,16 +41,16 @@ final class PlayingAreaCaptureService: NSObject {
         clearPreview()
         floorProjection = projection
         floorPlaneID = projection.id
-        cameraTrajectory = []
+        floorHits = []
         vertices = []
         state = .capturing
-        statusText = "Walk the boundary, then tap Stop to close the area."
+        statusText = "Outline the play zone on the floor, then tap Stop."
     }
 
     func stop() {
         guard state == .capturing else { return }
         guard PlayingAreaGeometry.isValidClosedPolygon(vertices) else {
-            statusText = "Walk farther to record at least three distinct boundary points."
+            statusText = "Trace farther to record at least three distinct boundary points."
             return
         }
 
@@ -67,18 +68,25 @@ final class PlayingAreaCaptureService: NSObject {
     }
 
     func reconcileFloor(_ floor: FloorPlaneInfo?) {
-        guard state == .capturing || state == .completed else { return }
-        guard let floor, let projection = FloorPlaneProjection(floor: floor) else { return }
-        guard projection != floorProjection else { return }
+        guard let floor, let projection = FloorPlaneProjection(floor: floor) else {
+            if state == .idle {
+                floorProjection = nil
+                aimValidity = .noFloor
+            }
+            return
+        }
 
+        let projectionChanged = projection != floorProjection
         floorProjection = projection
         floorPlaneID = projection.id
-        // A loaded completed area has vertices but no recorded camera trajectory to reproject.
-        if !cameraTrajectory.isEmpty {
-            vertices = projection.project(cameraTrajectory)
+
+        if projectionChanged, !floorHits.isEmpty {
+            floorHits = projection.project(floorHits)
+            vertices = floorHits
         }
+
         if state == .completed {
-            statusText = cameraTrajectory.isEmpty
+            statusText = floorHits.isEmpty
                 ? "Playing area loaded; waiting to relocalize the floor."
                 : "Playing area reprojected to the updated floor plane."
         }
@@ -97,7 +105,7 @@ final class PlayingAreaCaptureService: NSObject {
     func applyLoaded(_ snapshot: PlayingAreaSnapshot) {
         clearPreview()
         floorProjection = nil
-        cameraTrajectory = []
+        floorHits = []
         state = snapshot.state == .capturing ? .idle : snapshot.state
         floorPlaneID = snapshot.floorPlaneID
         vertices = snapshot.vertices.compactMap { values in
@@ -121,18 +129,40 @@ final class PlayingAreaCaptureService: NSObject {
         clearPreview()
         floorProjection = nil
         floorPlaneID = nil
-        cameraTrajectory = []
+        floorHits = []
         vertices = []
+        aimValidity = .noFloor
         state = .idle
         self.statusText = statusText
     }
 
-    private func record(cameraPosition: SIMD3<Float>) {
-        guard state == .capturing, let floorProjection else { return }
-        guard PlayingAreaGeometry.shouldAppend(cameraPosition, to: cameraTrajectory) else { return }
+    private func updateAim(cameraTransform: simd_float4x4) {
+        guard let floorProjection else {
+            aimValidity = .noFloor
+            return
+        }
 
-        cameraTrajectory.append(cameraPosition)
-        vertices = floorProjection.project(cameraTrajectory)
+        let cameraPosition = PlayingAreaGeometry.screenCenterRayOrigin(cameraTransform: cameraTransform)
+        let rayDirection = PlayingAreaGeometry.screenCenterRayDirection(cameraTransform: cameraTransform)
+
+        guard let hit = floorProjection.aimHit(
+            cameraPosition: cameraPosition,
+            rayDirection: rayDirection
+        ) else {
+            aimValidity = .invalid
+            if state == .capturing {
+                statusText = "Aim at the floor within 5 m to record boundary points."
+            }
+            return
+        }
+
+        aimValidity = .valid
+
+        guard state == .capturing else { return }
+        guard PlayingAreaGeometry.shouldAppend(hit, to: floorHits) else { return }
+
+        floorHits.append(hit)
+        vertices = floorHits
         statusText = "Recording \(vertices.count) boundary points. Tap Stop when finished."
         refreshPreview()
     }
@@ -163,9 +193,9 @@ extension PlayingAreaCaptureService: ARSessionDelegate {
 
     func session(_ session: ARSession, didUpdate frame: ARFrame) {
         guard case .normal = frame.camera.trackingState else { return }
-        let cameraPosition = simd_make_float3(frame.camera.transform.columns.3)
+        let cameraTransform = frame.camera.transform
         MainThread.perform {
-            self.record(cameraPosition: cameraPosition)
+            self.updateAim(cameraTransform: cameraTransform)
         }
     }
 }

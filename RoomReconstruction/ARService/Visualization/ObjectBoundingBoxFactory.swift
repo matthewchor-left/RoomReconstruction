@@ -65,6 +65,79 @@ enum ObjectBoundingBoxFactory {
         return root
     }
 
+    static func makeDashedPolyline(
+        points: [SIMD3<Float>],
+        isClosed: Bool,
+        dashLength: Float = 0.08,
+        gapLength: Float = 0.05,
+        thickness: Float = 0.015,
+        color: UIColor = .systemMint
+    ) -> Entity {
+        let root = Entity()
+        let segments = closedSegments(points: points, isClosed: isClosed)
+        for (start, end) in segments {
+            addDashedEdge(
+                to: root,
+                from: start,
+                to: end,
+                dashLength: dashLength,
+                gapLength: gapLength,
+                thickness: thickness,
+                color: color
+            )
+        }
+        return root
+    }
+
+    private static func closedSegments(
+        points: [SIMD3<Float>],
+        isClosed: Bool
+    ) -> [(SIMD3<Float>, SIMD3<Float>)] {
+        guard points.count >= 2 else { return [] }
+        var segments = Array(zip(points, points.dropFirst()))
+        if isClosed, let first = points.first, let last = points.last {
+            segments.append((last, first))
+        }
+        return segments
+    }
+
+    private static func addDashedEdge(
+        to root: Entity,
+        from start: SIMD3<Float>,
+        to end: SIMD3<Float>,
+        dashLength: Float,
+        gapLength: Float,
+        thickness: Float,
+        color: UIColor
+    ) {
+        let delta = end - start
+        let length = simd_length(delta)
+        guard length > 0.0001 else { return }
+
+        let direction = delta / length
+        var traveled: Float = 0
+        var drawing = true
+
+        while traveled < length {
+            let span = drawing ? dashLength : gapLength
+            let next = min(traveled + span, length)
+            if drawing {
+                let segmentStart = start + direction * traveled
+                let segmentEnd = start + direction * next
+                root.addChild(
+                    edgeEntity(
+                        from: segmentStart,
+                        to: segmentEnd,
+                        thickness: thickness,
+                        color: color
+                    )
+                )
+            }
+            traveled = next
+            drawing.toggle()
+        }
+    }
+
     private static func edgeEntity(
         from start: SIMD3<Float>,
         to end: SIMD3<Float>,

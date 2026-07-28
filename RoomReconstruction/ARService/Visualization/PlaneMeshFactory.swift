@@ -39,6 +39,21 @@ enum PlaneMeshFactory {
         return ModelPlacement(position: anchor.center, orientation: yRotation)
     }
 
+    /// Four corners of the plane extent rectangle in anchor-local space.
+    static func extentRectanglePoints(for anchor: ARPlaneAnchor) -> [SIMD3<Float>] {
+        let extent = anchor.planeExtent
+        let halfWidth = extent.width * 0.5
+        let halfDepth = extent.height * 0.5
+        let localCorners = [
+            SIMD3<Float>(-halfWidth, 0, -halfDepth),
+            SIMD3(halfWidth, 0, -halfDepth),
+            SIMD3(halfWidth, 0, halfDepth),
+            SIMD3(-halfWidth, 0, halfDepth),
+        ]
+        let rotation = simd_quatf(angle: extent.rotationOnYAxis, axis: [0, 1, 0])
+        return localCorners.map { simd_act(rotation, $0) + anchor.center }
+    }
+
     /// Geometry mesh when possible; rectangular fallback for early/incomplete detections.
     static func mesh(from anchor: ARPlaneAnchor) -> MeshResource? {
         if let geometryMesh = mesh(from: anchor.geometry) {

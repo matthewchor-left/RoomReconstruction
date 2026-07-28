@@ -44,6 +44,10 @@ struct ContentView: View {
                 .ignoresSafeArea()
             }
 
+            if coordinator.scene == .setup, coordinator.setupStage == .playingArea {
+                AimingCenterReticle(validity: arServiceContainer.playingAreaCapture.aimValidity)
+            }
+
             switch coordinator.scene {
             case .connect:
                 FlowConnectView(onConnected: handleConnectSucceeded)

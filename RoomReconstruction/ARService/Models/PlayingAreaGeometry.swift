@@ -35,10 +35,34 @@ struct FloorPlaneProjection: Equatable {
     func project(_ points: [SIMD3<Float>]) -> [SIMD3<Float>] {
         points.map(project)
     }
+
+    func aimHit(
+        cameraPosition: SIMD3<Float>,
+        rayDirection: SIMD3<Float>,
+        maxDistance: Float = PlayingAreaGeometry.maxAimDistance
+    ) -> SIMD3<Float>? {
+        let direction = simd_normalize(rayDirection)
+        let denominator = simd_dot(direction, normal)
+        guard abs(denominator) > 0.000_01 else { return nil }
+
+        let t = simd_dot(origin - cameraPosition, normal) / denominator
+        guard t > 0 else { return nil }
+
+        let hit = cameraPosition + t * direction
+        guard simd_distance(cameraPosition, hit) <= maxDistance else { return nil }
+        return hit
+    }
+}
+
+enum PlayingAreaAimValidity: Equatable {
+    case noFloor
+    case invalid
+    case valid
 }
 
 enum PlayingAreaGeometry {
     static let minimumSampleDistance: Float = 0.1
+    static let maxAimDistance: Float = 5
 
     static func shouldAppend(
         _ point: SIMD3<Float>,
@@ -74,5 +98,13 @@ enum PlayingAreaGeometry {
 
         let average = sum / Float(vertices.count)
         return [average.x, average.y, average.z]
+    }
+
+    static func screenCenterRayOrigin(cameraTransform: simd_float4x4) -> SIMD3<Float> {
+        simd_make_float3(cameraTransform.columns.3)
+    }
+
+    static func screenCenterRayDirection(cameraTransform: simd_float4x4) -> SIMD3<Float> {
+        simd_normalize(-simd_make_float3(cameraTransform.columns.2))
     }
 }

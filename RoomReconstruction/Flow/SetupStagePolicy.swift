@@ -10,6 +10,7 @@ struct SetupStagePolicyConfiguration: Equatable {
     let allowsPointSyncEnqueue: Bool
     let liveMapSyncEnabled: Bool
     let aprilTagDetectionEnabled: Bool
+    let floorSelectionFocusEnabled: Bool
     let screenSelectionFocusEnabled: Bool
 }
 
@@ -42,6 +43,7 @@ enum SetupStagePolicy {
                 allowsPointSyncEnqueue: false,
                 liveMapSyncEnabled: false,
                 aprilTagDetectionEnabled: false,
+                floorSelectionFocusEnabled: false,
                 screenSelectionFocusEnabled: false
             )
         case .live:
@@ -50,6 +52,7 @@ enum SetupStagePolicy {
                 allowsPointSyncEnqueue: true,
                 liveMapSyncEnabled: true,
                 aprilTagDetectionEnabled: false,
+                floorSelectionFocusEnabled: false,
                 screenSelectionFocusEnabled: false
             )
         case .setup:
@@ -59,6 +62,7 @@ enum SetupStagePolicy {
                     allowsPointSyncEnqueue: false,
                     liveMapSyncEnabled: false,
                     aprilTagDetectionEnabled: false,
+                    floorSelectionFocusEnabled: false,
                     screenSelectionFocusEnabled: false
                 )
             }
@@ -70,6 +74,7 @@ enum SetupStagePolicy {
                     allowsPointSyncEnqueue: true,
                     liveMapSyncEnabled: true,
                     aprilTagDetectionEnabled: false,
+                    floorSelectionFocusEnabled: false,
                     screenSelectionFocusEnabled: false
                 )
             case .relocalizing:
@@ -78,6 +83,7 @@ enum SetupStagePolicy {
                     allowsPointSyncEnqueue: false,
                     liveMapSyncEnabled: false,
                     aprilTagDetectionEnabled: false,
+                    floorSelectionFocusEnabled: false,
                     screenSelectionFocusEnabled: false
                 )
             case .floorSelect:
@@ -86,6 +92,7 @@ enum SetupStagePolicy {
                     allowsPointSyncEnqueue: !hasPendingLoadedMapState,
                     liveMapSyncEnabled: !hasPendingLoadedMapState,
                     aprilTagDetectionEnabled: false,
+                    floorSelectionFocusEnabled: true,
                     screenSelectionFocusEnabled: false
                 )
             case .screenSelect:
@@ -95,6 +102,7 @@ enum SetupStagePolicy {
                         allowsPointSyncEnqueue: true,
                         liveMapSyncEnabled: false,
                         aprilTagDetectionEnabled: false,
+                        floorSelectionFocusEnabled: false,
                         screenSelectionFocusEnabled: true
                     )
                 }
@@ -103,6 +111,7 @@ enum SetupStagePolicy {
                     allowsPointSyncEnqueue: true,
                     liveMapSyncEnabled: true,
                     aprilTagDetectionEnabled: false,
+                    floorSelectionFocusEnabled: false,
                     screenSelectionFocusEnabled: true
                 )
             case .playingArea:
@@ -112,6 +121,7 @@ enum SetupStagePolicy {
                         allowsPointSyncEnqueue: true,
                         liveMapSyncEnabled: false,
                         aprilTagDetectionEnabled: false,
+                        floorSelectionFocusEnabled: false,
                         screenSelectionFocusEnabled: false
                     )
                 }
@@ -120,6 +130,7 @@ enum SetupStagePolicy {
                     allowsPointSyncEnqueue: true,
                     liveMapSyncEnabled: true,
                     aprilTagDetectionEnabled: false,
+                    floorSelectionFocusEnabled: false,
                     screenSelectionFocusEnabled: false
                 )
             }

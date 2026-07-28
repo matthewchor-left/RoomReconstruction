@@ -178,7 +178,7 @@ final class RoomReconstructionTests: XCTestCase {
         XCTAssertEqual(projected, [0, 2, 3])
     }
 
-    func testFloorProjectionReappliesRawTrajectoryAfterFloorRefinement() throws {
+    func testFloorProjectionReappliesFloorHitsAfterFloorRefinement() throws {
         let initial = try XCTUnwrap(FloorPlaneProjection(floor: FloorPlaneInfo(
             id: UUID(),
             transform: matrix(origin: [0, 0, 0]),
@@ -195,10 +195,64 @@ final class RoomReconstructionTests: XCTestCase {
             height: 1,
             classificationLabel: "Floor"
         )))
-        let trajectory: [SIMD3<Float>] = [[0, 2, 0], [1, 3, 1], [2, 4, 2]]
+        let floorHits: [SIMD3<Float>] = [[0, 0, 0], [1, 0, 1], [2, 0, 2]]
 
-        XCTAssertEqual(initial.project(trajectory), [[0, 0, 0], [1, 0, 1], [2, 0, 2]])
-        XCTAssertEqual(refined.project(trajectory), [[0, 1, 0], [1, 1, 1], [2, 1, 2]])
+        XCTAssertEqual(initial.project(floorHits), [[0, 0, 0], [1, 0, 1], [2, 0, 2]])
+        XCTAssertEqual(refined.project(floorHits), [[0, 1, 0], [1, 1, 1], [2, 1, 2]])
+    }
+
+    func testAimRayHitsConfirmedFloorWithinDistanceCap() throws {
+        let floor = try XCTUnwrap(FloorPlaneProjection(floor: FloorPlaneInfo(
+            id: UUID(),
+            transform: matrix(origin: [0, 0, 0]),
+            width: 4,
+            depth: 4,
+            height: 0,
+            classificationLabel: "Floor"
+        )))
+
+        let hit = try XCTUnwrap(floor.aimHit(
+            cameraPosition: [1, 3, 1],
+            rayDirection: [0, -1, 0]
+        ))
+
+        XCTAssertEqual(hit, [1, 0, 1])
+    }
+
+    func testAimRayRejectsHitBeyondDistanceCap() throws {
+        let floor = try XCTUnwrap(FloorPlaneProjection(floor: FloorPlaneInfo(
+            id: UUID(),
+            transform: matrix(origin: [0, 0, 0]),
+            width: 4,
+            depth: 4,
+            height: 0,
+            classificationLabel: "Floor"
+        )))
+
+        XCTAssertNil(floor.aimHit(
+            cameraPosition: [0, 10, 0],
+            rayDirection: [0, -1, 0]
+        ))
+    }
+
+    func testAimRayRejectsParallelRayAndBehindCameraHit() throws {
+        let floor = try XCTUnwrap(FloorPlaneProjection(floor: FloorPlaneInfo(
+            id: UUID(),
+            transform: matrix(origin: [0, 0, 0]),
+            width: 4,
+            depth: 4,
+            height: 0,
+            classificationLabel: "Floor"
+        )))
+
+        XCTAssertNil(floor.aimHit(
+            cameraPosition: [0, 1, 0],
+            rayDirection: [1, 0, 0]
+        ))
+        XCTAssertNil(floor.aimHit(
+            cameraPosition: [0, 1, 0],
+            rayDirection: [0, 1, 0]
+        ))
     }
 
     func testPlayingAreaGeometryFiltersNearbySamplesAndRequiresThreeVertices() {
@@ -695,6 +749,102 @@ final class RoomReconstructionTests: XCTestCase {
         XCTAssertFalse(configuration.allowsPlaneSyncEnqueue)
         XCTAssertTrue(configuration.allowsPointSyncEnqueue)
         XCTAssertTrue(configuration.liveMapSyncEnabled)
+        XCTAssertTrue(configuration.floorSelectionFocusEnabled)
+        XCTAssertFalse(configuration.screenSelectionFocusEnabled)
+    }
+
+    func testSetupStagePolicyScreenSelectEnablesScreenSelectionFocus() {
+        let configuration = SetupStagePolicy.configuration(
+            scene: .setup,
+            setupStage: .screenSelect,
+            hasPendingLoadedMapState: false
+        )
+
+        XCTAssertFalse(configuration.floorSelectionFocusEnabled)
+        XCTAssertTrue(configuration.screenSelectionFocusEnabled)
+    }
+
+    func testPlaneSelectionAppearanceUsesEdgePrimaryFillOnFloorSelect() {
+        let suggested = PlaneVisualizationStyle.appearance(
+            alignment: .horizontal,
+            classification: .floor,
+            mode: .floorSelect,
+            floorHighlight: .suggested,
+            screenHighlight: .none
+        )
+        let candidate = PlaneVisualizationStyle.appearance(
+            alignment: .horizontal,
+            classification: .floor,
+            mode: .floorSelect,
+            floorHighlight: .candidate,
+            screenHighlight: .none
+        )
+        let hiddenVertical = PlaneVisualizationStyle.appearance(
+            alignment: .vertical,
+            classification: .wall,
+            mode: .floorSelect,
+            floorHighlight: .none,
+            screenHighlight: .none
+        )
+
+        XCTAssertEqual(
+            suggested.fillColor.cgColor.alpha,
+            PlaneVisualizationStyle.suggestedFillAlpha,
+            accuracy: 0.001
+        )
+        XCTAssertEqual(suggested.edge?.style, .dashed)
+        XCTAssertEqual(
+            candidate.fillColor.cgColor.alpha,
+            PlaneVisualizationStyle.candidateFillAlpha,
+            accuracy: 0.001
+        )
+        XCTAssertEqual(candidate.edge?.style, .solid)
+        XCTAssertFalse(hiddenVertical.showsFill)
+        XCTAssertNil(hiddenVertical.edge)
+    }
+
+    func testPlaneSelectionAppearanceUsesTealEdgeOnScreenSelect() {
+        let candidate = PlaneVisualizationStyle.appearance(
+            alignment: .vertical,
+            classification: .wall,
+            mode: .screenSelect,
+            floorHighlight: .none,
+            screenHighlight: .candidate
+        )
+        let hiddenHorizontal = PlaneVisualizationStyle.appearance(
+            alignment: .horizontal,
+            classification: .floor,
+            mode: .screenSelect,
+            floorHighlight: .none,
+            screenHighlight: .none
+        )
+
+        XCTAssertEqual(candidate.edge?.style, .solid)
+        XCTAssertEqual(
+            candidate.fillColor.cgColor.alpha,
+            PlaneVisualizationStyle.candidateFillAlpha,
+            accuracy: 0.001
+        )
+        XCTAssertFalse(hiddenHorizontal.showsFill)
+        XCTAssertNil(hiddenHorizontal.edge)
+    }
+
+    func testDashedPolylineCreatesMultipleSegments() {
+        let polyline = ObjectBoundingBoxFactory.makeDashedPolyline(
+            points: [
+                SIMD3(0, 0, 0),
+                SIMD3(1, 0, 0),
+                SIMD3(1, 0, 1),
+                SIMD3(0, 0, 1),
+            ],
+            isClosed: true,
+            dashLength: 0.1,
+            gapLength: 0.1,
+            thickness: 0.01,
+            color: .green
+        )
+
+        XCTAssertGreaterThan(polyline.children.count, 4)
     }
 
     func testFloorSelectionModelSuggestedDoesNotConfirm() {
